@@ -1,4 +1,4 @@
-// Everyone sees the board & play set-up once, with their own choices marked "Yours": it slides
+// Everyone (new members included) sees the board & play set-up once, with their own choices marked "Yours": it slides
 // up from the bottom when they open a game menu (before a game, never during one), not on
 // top of the Pro offer.
 import { claimPopup, popupClosed } from '@/lib/popupGate';
@@ -24,7 +24,8 @@ export function BoardSetupPrompt() {
       timer.current = window.setTimeout(() => {
         try { if (Date.now() - Number(localStorage.getItem(PROMO_OPEN_KEY) || 0) < 3 * 60_000) return; } catch { /* ignore */ }
         if (document.visibilityState !== 'visible' || setupSeen(authUser.id)) return;
-        if (!claimPopup('board_setup', authUser as never)) return;
+        // New members too: their first trip to a game menu is exactly when to set the board up.
+        if (!claimPopup('board_setup', authUser as never, { allowNew: true })) return;
         setOpen(true);
       }, 1500);
     };
