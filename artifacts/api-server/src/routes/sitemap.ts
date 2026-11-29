@@ -23,6 +23,7 @@ const STATIC_URLS: { path: string; changefreq: string; priority: string }[] = [
   { path: "/vs/aimchess", changefreq: "monthly", priority: "0.6" },
   { path: "/vs/improve-my-chess", changefreq: "monthly", priority: "0.6" },
   { path: "/vs/free-chess-analysis", changefreq: "monthly", priority: "0.6" },
+  { path: "/vs/chess-com-game-review", changefreq: "monthly", priority: "0.6" },
   { path: "/privacy", changefreq: "yearly", priority: "0.3" },
   { path: "/terms", changefreq: "yearly", priority: "0.3" },
 ];
