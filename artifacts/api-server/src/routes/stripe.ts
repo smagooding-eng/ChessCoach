@@ -54,13 +54,19 @@ async function trialPriceId(): Promise<string | null> {
   monthlyPrice = { id: p.id, at: Date.now() };
   return p.id;
 }
-/** While the offer is on screen: have the price and the member's Stripe customer ready. */
+/** While the offer is on screen: have the price, the member's Stripe customer and the checkout itself ready. */
 export function warmTrialCheckout(userId: string): void {
   void (async () => {
     try {
-      await trialPriceId();
+      const priceId = await trialPriceId();
       const user = await storage.getUser(userId);
       if (!user?.stripeCustomerId) await checkoutCustomer(userId, user);
+      const have = preparedTrial.get(userId);
+      const origin = process.env.CORS_ORIGIN;
+      if (priceId && origin && !(have && have.priceId === priceId && Date.now() - have.at < PREPARED_MS - 5 * 60_000)) {
+        const url = await createTrialSession(userId, priceId, origin, '');
+        if (url) preparedTrial.set(userId, { url, priceId, at: Date.now() });
+      }
     } catch { /* it'll be done on the tap instead */ }
   })();
 }
@@ -416,6 +422,34 @@ router.get('/stripe/trial-offer', async (req: Request, res: Response) => {
   }
 });
 
+// The trial checkout (Stripe's hosted page) for one member.
+async function createTrialSession(userId: string, priceId: string, origin: string, basePath: string): Promise<string | null> {
+  const { TRIAL_DAYS } = await import('../lib/checkoutRecovery');
+  const stripe = await getUncachableStripeClient();
+  const user = await storage.getUser(userId);
+  const customerId = await checkoutCustomer(userId, user);
+  const session = await stripe.checkout.sessions.create({
+    customer: customerId,
+    mode: 'subscription',
+    line_items: [{ price: priceId, quantity: 1 }],
+    payment_method_collection: 'always',
+    subscription_data: {
+      trial_period_days: TRIAL_DAYS,
+      trial_settings: { end_behavior: { missing_payment_method: 'cancel' } },
+      // trials started from here end as soon as they're cancelled (see cancelEndsTrial)
+      metadata: { offer: 'free_trial', cancel_ends_trial: '1' },
+    },
+    custom_text: { submit: { message: `Free for ${TRIAL_DAYS} days, then billed automatically. Cancelling during the trial ends Pro right away.` } },
+    success_url: `${origin}${basePath}/subscription?success=true&trial=1`,
+    cancel_url: `${origin}${basePath}/subscription?offer=trial`,
+  });
+  return session.url;
+}
+// Checkouts made ahead while the offer is on screen (the tap then opens Stripe at once).
+// Unused ones simply expire on Stripe's side; only a tap counts as a checkout in the stats.
+const PREPARED_MS = 20 * 60_000;
+const preparedTrial = new Map<string, { url: string; priceId: string; at: number }>();
+
 router.post('/stripe/checkout-trial', async (req: Request, res: Response) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: 'Not authenticated' }); return; }
   try {
@@ -423,42 +457,30 @@ router.post('/stripe/checkout-trial', async (req: Request, res: Response) => {
     const sent = req.body?.priceId;
     const priceId = typeof sent === 'string' && sent.startsWith('price_') ? sent : await trialPriceId();
     if (!priceId) { res.status(400).json({ error: 'That plan is not available.' }); return; }
-    const { trialOfferEligible, TRIAL_DAYS } = await import('../lib/checkoutRecovery');
+    const { trialOfferEligible } = await import('../lib/checkoutRecovery');
     if (!(await trialOfferEligible(req.user.id))) {
       res.status(403).json({ error: 'This free trial offer is not available on your account.' });
       return;
     }
-    const stripe = await getUncachableStripeClient();
     if (priceId !== monthlyPrice?.id) {
+      const stripe = await getUncachableStripeClient();
       const price = await stripe.prices.retrieve(priceId);
       if (!price.active || !price.recurring) {
         res.status(400).json({ error: 'That plan is not available.' });
         return;
       }
     }
-    const user = await storage.getUser(req.user.id);
-    const customerId = await checkoutCustomer(req.user.id, user);
+    // Made ahead while the offer was on screen? Then the tap only has to open it.
+    const ready = preparedTrial.get(req.user.id);
     const frontendUrl = process.env.CORS_ORIGIN;
     const origin = frontendUrl || getOrigin(req);
     const basePath = frontendUrl ? '' : '/chess-coach';
-    const session = await stripe.checkout.sessions.create({
-      customer: customerId,
-      mode: 'subscription',
-      line_items: [{ price: priceId, quantity: 1 }],
-      payment_method_collection: 'always',
-      subscription_data: {
-        trial_period_days: TRIAL_DAYS,
-        trial_settings: { end_behavior: { missing_payment_method: 'cancel' } },
-        // trials started from here end as soon as they're cancelled (see cancelEndsTrial)
-        metadata: { offer: 'free_trial', cancel_ends_trial: '1' },
-      },
-      custom_text: { submit: { message: `Free for ${TRIAL_DAYS} days, then billed automatically. Cancelling during the trial ends Pro right away.` } },
-      success_url: `${origin}${basePath}/subscription?success=true&trial=1`,
-      cancel_url: `${origin}${basePath}/subscription?offer=trial`,
-    });
+    const url = ready && ready.priceId === priceId && Date.now() - ready.at < PREPARED_MS ? ready.url : await createTrialSession(req.user.id, priceId, origin, basePath);
+    if (!url) { res.status(500).json({ error: 'Could not start the free trial. Please try again.' }); return; }
+    if (ready?.url === url) warmTrialCheckout(req.user.id); // keep one ready in case they come back and tap again
+    res.json({ url });
     const { logTrialEvent, trialSource } = await import('./trialTracking');
-    await logTrialEvent(req.user.id, 'checkout', trialSource(req.body?.source));
-    res.json({ url: session.url });
+    void logTrialEvent(req.user.id, 'checkout', trialSource(req.body?.source)).catch(() => {});
   } catch (err: any) {
     console.error('Trial checkout error:', err?.message);
     res.status(500).json({ error: 'Could not start the free trial. Please try again.' });

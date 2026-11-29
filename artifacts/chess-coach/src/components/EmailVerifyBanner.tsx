@@ -52,9 +52,9 @@ export function EmailVerifyBanner() {
   };
 
   return (
-    <div className="rounded-xl px-4 py-3 flex items-start gap-3"
-      style={{ background: 'rgba(234,193,51,0.35)', border: '1px solid rgba(234,193,51,0.6)' }}>
-      <div className="rounded-lg p-1.5" style={{ background: 'rgba(234,193,51,0.35)', color: WARN }}>
+    <div className="rounded-xl px-4 py-3 flex items-center gap-3"
+      style={{ background: '#182123', border: '1px solid rgba(255,255,255,0.08)' }}>
+      <div className="rounded-lg p-1.5 shrink-0" style={{ background: '#212B2D', color: WARN }}>
         <Mail className="w-4 h-4" />
       </div>
       <div className="flex-1 min-w-0">
@@ -67,8 +67,8 @@ export function EmailVerifyBanner() {
         </p>
       </div>
       <button onClick={resend} disabled={sending || sent}
-        className="text-xs font-bold uppercase tracking-wider px-3 py-1.5 rounded-md disabled:opacity-50"
-        style={{ background: 'rgba(234,193,51,0.2)', color: WARN }}>
+        className="shrink-0 text-xs font-bold uppercase tracking-wider px-3 py-1.5 rounded-md disabled:opacity-50"
+        style={{ background: '#2A3436', color: TEXT_LIGHT, border: '1px solid rgba(255,255,255,0.12)' }}>
         {sent ? 'Sent' : sending ? 'Sending…' : 'Resend'}
       </button>
       <button onClick={() => setDismissed(true)} style={{ color: TEXT_MUTED }} className="hover:opacity-70">

@@ -22,12 +22,13 @@ export function BoardSetupPrompt() {
       window.clearTimeout(timer.current);
       if (!(e as CustomEvent<boolean>).detail || open || setupSeen(authUser.id)) return;
       timer.current = window.setTimeout(() => {
-        try { if (Date.now() - Number(localStorage.getItem(PROMO_OPEN_KEY) || 0) < 3 * 60_000) return; } catch { /* ignore */ }
+        // not while the Pro offer is up (it was opened in the last few seconds)
+        try { if (Date.now() - Number(localStorage.getItem(PROMO_OPEN_KEY) || 0) < 15_000) return; } catch { /* ignore */ }
         if (document.visibilityState !== 'visible' || setupSeen(authUser.id)) return;
         // New members too: their first trip to a game menu is exactly when to set the board up.
-        if (!claimPopup('board_setup', authUser as never, { allowNew: true })) return;
+        if (!claimPopup('board_setup', authUser as never, { allowNew: true, first: true })) return;
         setOpen(true);
-      }, 1500);
+      }, 400);
     };
     window.addEventListener(SETUP_MOMENT, onMoment);
     return () => { window.removeEventListener(SETUP_MOMENT, onMoment); window.clearTimeout(timer.current); };

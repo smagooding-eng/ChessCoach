@@ -22,11 +22,11 @@ export function isNewMember(user: { id?: string; joinedAt?: string | null } | nu
 }
 
 /** May this popup open now? Claims the visit's one popup when it says yes. */
-export function claimPopup(name: PopupName, user: { id?: string; joinedAt?: string | null } | null | undefined, opts: { allowNew?: boolean } = {}): boolean {
+export function claimPopup(name: PopupName, user: { id?: string; joinedAt?: string | null } | null | undefined, opts: { allowNew?: boolean; /** a one-time set-up that shouldn't wait for another visit (still never on top of another popup) */ first?: boolean } = {}): boolean {
   if (isNewMember(user) && !opts.allowNew) return false;
   try {
     const taken = sessionStorage.getItem(VISIT_KEY);
-    if (taken && taken !== name) return false;
+    if (taken && taken !== name && !opts.first) return false;
     sessionStorage.setItem(VISIT_KEY, name);
   } catch { /* storage off: allow */ }
   trackFunnelEvent(`popup_shown_${name}`);

@@ -164,7 +164,12 @@ let teaserCounted = false; // once per visit is enough: the admin panel counts m
 function CoachTeaser({ label, onUpgrade }: { label: string; onUpgrade?: () => void }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  useEffect(() => { if (!teaserCounted) { teaserCounted = true; trialTrack('card_shown'); } }, []);
+  useEffect(() => {
+    if (teaserCounted) return;
+    teaserCounted = true; trialTrack('card_shown');
+    // asking whether they can take the trial also gets the checkout ready, so the tap opens it at once
+    void apiFetch('/api/stripe/trial-offer', { credentials: 'include' }).catch(() => {});
+  }, []);
   const go = async () => {
     trialTrack('card_start');
     setBusy(true); setErr('');
