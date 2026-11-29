@@ -483,7 +483,7 @@ export function Layout({ children, fullscreen }: { children: React.ReactNode; fu
           <div className="flex items-center justify-between px-4 h-[60px]" style={{ borderBottom: `1px solid ${BORDER_COLOR}`, backdropFilter: 'blur(16px)' }}>
             <Link href="/" className="flex items-center gap-2.5 active:opacity-70 transition-opacity">
               <img src={`${import.meta.env.BASE_URL}images/logo.svg`} alt="ChessScout.net" className="w-8 h-8 object-contain" />
-              <span className="text-[20px] font-extrabold tracking-tight leading-none" style={{ color: TEXT_LIGHT }}>
+              <span translate="no" className="notranslate text-[20px] font-extrabold tracking-tight leading-none" style={{ color: TEXT_LIGHT }}>
                 Chess<span style={{ color: CHESSCOM_GREEN }}>Scout</span>.net
               </span>
             </Link>

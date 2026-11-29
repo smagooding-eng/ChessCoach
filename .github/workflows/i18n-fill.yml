@@ -1,0 +1,44 @@
+name: Fill missing translations
+
+# Finds on-screen English text that the app's translation dictionaries don't have
+# yet, translates it (OpenAI key from Render) and commits the dictionaries to the
+# branch it ran on. Existing translations are never changed.
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'Only these languages (e.g. th,es); empty for all'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  fill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the OpenAI key
+        env: { RK: "${{ secrets.RENDER_API_KEY }}" }
+        run: |
+          H=(-H "Authorization: Bearer $RK" -H "Accept: application/json")
+          SID=$(curl -fsS "${H[@]}" "https://api.render.com/v1/services?name=chesscoach-api&limit=1" | jq -r '.[0].service.id')
+          K=$(curl -fsS "${H[@]}" "https://api.render.com/v1/services/$SID/env-vars?limit=100" | jq -r '.[].envVar | select(.key=="OPENAI_API_KEY") | .value')
+          [ -n "$K" ] || { echo "No OPENAI_API_KEY on Render"; exit 1; }
+          echo "::add-mask::$K"
+          echo "OPENAI_API_KEY=$K" >> "$GITHUB_ENV"
+      - name: Find and translate
+        env: { I18N_ONLY: "${{ github.event.inputs.only }}" }
+        run: |
+          python3 scripts/i18n/extract.py artifacts/chess-coach/src /tmp/strings.json
+          python3 scripts/i18n/translate.py /tmp/strings.json
+      - name: Commit
+        run: |
+          git config user.name "Shann" && git config user.email "$(git log -1 --format=%ae)"
+          git add artifacts/chess-coach/src/locales
+          git diff --cached --quiet && { echo "Nothing new"; exit 0; }
+          git commit -q -m "Translations: fill in missing on-screen text"
+          git pull -q --rebase origin "${GITHUB_REF_NAME}" && git push -q origin "HEAD:${GITHUB_REF_NAME}"
