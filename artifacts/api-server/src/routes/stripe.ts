@@ -37,6 +37,34 @@ async function checkoutCustomer(userId: string, user: { email?: string | null; s
   return customer.id;
 }
 
+// The monthly Pro price for the trial checkout, looked up once and kept for 10
+// minutes, so starting the trial is one request instead of the full product list
+// (several Stripe calls in a row) first.
+let monthlyPrice: { id: string; at: number } | null = null;
+async function trialPriceId(): Promise<string | null> {
+  if (monthlyPrice && Date.now() - monthlyPrice.at < 10 * 60_000) return monthlyPrice.id;
+  const stripe = await getUncachableStripeClient();
+  // Same choice the app made before: the first active product's monthly price.
+  const products = await stripe.products.list({ active: true, limit: 10 });
+  const first = products.data[0];
+  if (!first) return null;
+  const prices = await stripe.prices.list({ product: first.id, active: true, limit: 10 });
+  const p = prices.data.find((x: any) => x.recurring?.interval === 'month');
+  if (!p) return null;
+  monthlyPrice = { id: p.id, at: Date.now() };
+  return p.id;
+}
+/** While the offer is on screen: have the price and the member's Stripe customer ready. */
+export function warmTrialCheckout(userId: string): void {
+  void (async () => {
+    try {
+      await trialPriceId();
+      const user = await storage.getUser(userId);
+      if (!user?.stripeCustomerId) await checkoutCustomer(userId, user);
+    } catch { /* it'll be done on the tap instead */ }
+  })();
+}
+
 router.get('/stripe/config', async (_req: Request, res: Response) => {
   try {
     const publishableKey = await stripeService.getPublishableKey();
@@ -380,7 +408,9 @@ router.get('/stripe/trial-offer', async (req: Request, res: Response) => {
   if (!req.isAuthenticated()) { res.json({ eligible: false }); return; }
   try {
     const { trialOfferEligible, TRIAL_DAYS } = await import('../lib/checkoutRecovery');
-    res.json({ eligible: await trialOfferEligible(req.user.id), days: TRIAL_DAYS });
+    const eligible = await trialOfferEligible(req.user.id);
+    if (eligible) warmTrialCheckout(req.user.id);
+    res.json({ eligible, days: TRIAL_DAYS });
   } catch {
     res.json({ eligible: false });
   }
@@ -388,22 +418,23 @@ router.get('/stripe/trial-offer', async (req: Request, res: Response) => {
 
 router.post('/stripe/checkout-trial', async (req: Request, res: Response) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: 'Not authenticated' }); return; }
-  const { priceId } = req.body ?? {};
-  if (!priceId || typeof priceId !== 'string' || !priceId.startsWith('price_')) {
-    res.status(400).json({ error: 'Valid priceId is required' });
-    return;
-  }
   try {
+    // The app no longer sends the price (the server picks the monthly one); older versions still do.
+    const sent = req.body?.priceId;
+    const priceId = typeof sent === 'string' && sent.startsWith('price_') ? sent : await trialPriceId();
+    if (!priceId) { res.status(400).json({ error: 'That plan is not available.' }); return; }
     const { trialOfferEligible, TRIAL_DAYS } = await import('../lib/checkoutRecovery');
     if (!(await trialOfferEligible(req.user.id))) {
       res.status(403).json({ error: 'This free trial offer is not available on your account.' });
       return;
     }
     const stripe = await getUncachableStripeClient();
-    const price = await stripe.prices.retrieve(priceId);
-    if (!price.active || !price.recurring) {
-      res.status(400).json({ error: 'That plan is not available.' });
-      return;
+    if (priceId !== monthlyPrice?.id) {
+      const price = await stripe.prices.retrieve(priceId);
+      if (!price.active || !price.recurring) {
+        res.status(400).json({ error: 'That plan is not available.' });
+        return;
+      }
     }
     const user = await storage.getUser(req.user.id);
     const customerId = await checkoutCustomer(req.user.id, user);

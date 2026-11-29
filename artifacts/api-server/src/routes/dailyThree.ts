@@ -176,6 +176,7 @@ router.get("/start-here", requireAuth, async (req: Request, res: Response) => {
     // Never paid and no Pro: they can still take the trial.
     const { trialOfferEligible } = await import("../lib/checkoutRecovery");
     const trial = await trialOfferEligible(userId).catch(() => false);
+    if (trial) { const { warmTrialCheckout } = await import("./stripe"); warmTrialCheckout(userId); }
     res.json({ show: true, game, daily: { doneToday: !!d?.done_at, streak: await streakOf(userId, day) }, trial });
   } catch (err) { logger.error({ err }, "[start-here] failed"); res.status(500).json({ error: "Couldn't load" }); }
 });

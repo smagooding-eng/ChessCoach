@@ -73,7 +73,8 @@ export function LivePlay({ initialTab }: { initialTab?: OnlineTab } = {}) {
     return () => { window.removeEventListener('focus', f); document.removeEventListener('visibilitychange', v); };
   }, []);
   // Start looking here; with Lichess connected (and a clock it allows) the server holds its bot back.
-  const queueFor = (tc: string, m: LiveMode) => live.enterQueue(tc, m, { noAutoBot: !!lichessAuth() && !!LICHESS_CLOCK[tc] });
+  // Lichess connected: search there too (the bot waits). Not connected: a bot after 7 seconds.
+  const queueFor = (tc: string, m: LiveMode) => live.enterQueue(tc, m, { noAutoBot: !!lichessAuth() && !!LICHESS_CLOCK[tc], quickBot: !lichessAuth() });
   // /live?play=CLOCK&mode=casual|ranked (e.g. "New game" after a Lichess game): start searching straight away.
   const autoPlay = useRef<{ tc: string; mode: LiveMode } | null>((() => {
     try {
@@ -340,7 +341,7 @@ export function LivePlay({ initialTab }: { initialTab?: OnlineTab } = {}) {
                 {queuedLabel} · {live.queuedMode === 'ranked' ? 'Ranked' : 'Casual'} · {Math.floor(waitedMs / 1000)}s
               </p>
               <p className="text-[12px] mt-1" style={{ color: PT.muted }}>
-                {liSearching ? 'Searching ChessScout and Lichess. Your game opens the moment someone is found.' : lichess && !lichessClock ? "Lichess doesn't allow blitz from other apps, so this searches ChessScout only." : "We've let players with notifications on know you're looking."}
+                {liSearching ? 'Searching ChessScout and Lichess. Your game opens the moment someone is found.' : lichess && !lichessClock ? "Lichess doesn't allow blitz from other apps, so this searches ChessScout only." : !lichess ? "If nobody's free in a few seconds, you'll play a bot (casual) and can switch the moment a real player wants a game." : "We've let players with notifications on know you're looking."}
               </p>
               {lichess && lichessClock && live.queuedMode !== 'ranked' && (
                 <div className="mx-auto mt-3 inline-grid grid-cols-2 gap-1 rounded-[12px] p-1 text-[12px] font-bold" style={{ background: 'rgba(255,255,255,.06)' }}>

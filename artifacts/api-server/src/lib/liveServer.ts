@@ -53,6 +53,9 @@ const LICHESS_BOT_MS = 90 * 1000;
 // Other ChessScout players are on Live play right now (free, not in a game): give them a
 // good chance to take the game before Lichess or a bot does.
 const HANDOFF_PEOPLE_HERE_MS = 45 * 1000;
+// No Lichess connected (nothing else to search): a bot after 7 seconds, 20 when
+// someone else here is free and might take the game.
+const QUICK_BOT_MS = 7 * 1000, QUICK_BOT_PEOPLE_HERE_MS = 20 * 1000;
 function othersFreeHere(userId: string): number {
   let n = 0;
   for (const u of userSockets.keys()) if (u !== userId && !userActiveGame.has(u)) n++;
@@ -757,7 +760,7 @@ function tryMatchAll() {
 
 setInterval(tryMatchAll, WIDEN_INTERVAL_MS).unref();
 
-async function joinQueue(ws: WebSocket, userId: string, username: string, tcIdIn: TimeControlId | 'any', mode: Mode, noAutoBot = false) {
+async function joinQueue(ws: WebSocket, userId: string, username: string, tcIdIn: TimeControlId | 'any', mode: Mode, noAutoBot = false, quickBot = false) {
   const flex = tcIdIn === 'any';
   const tcId: TimeControlId = flex ? FLEX_DEFAULT_TC : tcIdIn;
   const existing = userActiveGame.get(userId);
@@ -779,7 +782,7 @@ async function joinQueue(ws: WebSocket, userId: string, username: string, tcIdIn
   onLichessSince.delete(userId);
   // People here who could take the game: Lichess / the bot wait a little longer.
   const peopleHere = othersFreeHere(userId) > 0;
-  const handoffMs = peopleHere ? HANDOFF_PEOPLE_HERE_MS : AUTO_BOT_MS;
+  const handoffMs = quickBot && !noAutoBot ? (peopleHere ? QUICK_BOT_PEOPLE_HERE_MS : QUICK_BOT_MS) : peopleHere ? HANDOFF_PEOPLE_HERE_MS : AUTO_BOT_MS;
 
   // A second search from the same account may have started while we were looking up the
   // rating (double tap, phone + computer, reconnect): only the newest one waits.
@@ -1624,7 +1627,7 @@ export function attachLiveServer(server: HttpServer) {
       try {
         switch (msg.type) {
           case 'queue':
-            await joinQueue(ws, info.userId, info.username, msg.timeControl, (msg.mode as Mode) || 'casual', msg.noAutoBot === true);
+            await joinQueue(ws, info.userId, info.username, msg.timeControl, (msg.mode as Mode) || 'casual', msg.noAutoBot === true, msg.quickBot === true);
             break;
           case 'cancel':
             // Stop waiting on a request made through someone's open link.

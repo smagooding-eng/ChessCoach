@@ -95,7 +95,7 @@ export function useLivePlay() {
   const [switchOffer, setSwitchOffer] = useState<string | null>(null);
   const seekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** A search tapped before the connection was up: sent the moment it opens. */
-  const pendingQueueRef = useRef<{ timeControl: string; mode: LiveMode; noAutoBot?: boolean } | null>(null);
+  const pendingQueueRef = useRef<{ timeControl: string; mode: LiveMode; noAutoBot?: boolean; quickBot?: boolean } | null>(null);
   // Accepted a friend's challenge but they're not online yet.
   const [waitingFor, setWaitingFor] = useState<string | null>(null);
   const pendingAcceptRef = useRef<string | null>(null);
@@ -184,7 +184,7 @@ export function useLivePlay() {
       const myOpp = g && colorRef.current ? (colorRef.current === 'w' ? g.black : g.white) : null;
       if (pendingQueueRef.current && !(g && g.status === 'active')) {
         const q = pendingQueueRef.current; pendingQueueRef.current = null;
-        ws.send(JSON.stringify({ type: 'queue', timeControl: q.timeControl, mode: q.mode, ...(q.noAutoBot ? { noAutoBot: true } : {}) }));
+        ws.send(JSON.stringify({ type: 'queue', timeControl: q.timeControl, mode: q.mode, ...(q.noAutoBot ? { noAutoBot: true } : {}), ...(q.quickBot ? { quickBot: true } : {}) }));
         return;
       }
       if (pendingSeekRef.current && (!(g && g.status === 'active') || myOpp?.isBot)) {
@@ -388,17 +388,17 @@ export function useLivePlay() {
   }, []);
 
   /** noAutoBot: the app is also looking on Lichess, so the server waits longer (14 s) before its bot. */
-  const enterQueue = useCallback((timeControl: string, mode: LiveMode, opts?: { noAutoBot?: boolean }) => {
+  const enterQueue = useCallback((timeControl: string, mode: LiveMode, opts?: { noAutoBot?: boolean; /** no Lichess to search: a bot after a few seconds */ quickBot?: boolean }) => {
     setError(null);
     setGame(null);
     setColor(null);
     setOpponentDisconnect(null);
     setPremove(null);
     const ws = wsRef.current;
-    if (ws && ws.readyState === WebSocket.OPEN) { ws.send(JSON.stringify({ type: 'queue', timeControl, mode, ...(opts?.noAutoBot ? { noAutoBot: true } : {}) })); return; }
+    if (ws && ws.readyState === WebSocket.OPEN) { ws.send(JSON.stringify({ type: 'queue', timeControl, mode, ...(opts?.noAutoBot ? { noAutoBot: true } : {}), ...(opts?.quickBot ? { quickBot: true } : {}) })); return; }
     // Still connecting: show the search straight away and send it as soon as we're connected
     // (the buttons used to sit greyed out until then).
-    pendingQueueRef.current = { timeControl, mode, noAutoBot: opts?.noAutoBot };
+    pendingQueueRef.current = { timeControl, mode, noAutoBot: opts?.noAutoBot, quickBot: opts?.quickBot };
     setQueuedTc(timeControl); setQueuedMode(mode); setQueuedAt(Date.now()); setStatus('queued');
   }, []);
 
