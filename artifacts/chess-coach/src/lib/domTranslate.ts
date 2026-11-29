@@ -42,12 +42,17 @@ function lookup(core: string): string | null {
   return null;
 }
 
+// The name: headers write it as Chess + <span>Scout</span> + .net, and the words on
+// their own are in the dictionaries ("Chess" -> the word for chess), which turned
+// the logo into a translation. Never translate these on their own.
+const BRAND = new Set(['Chess', 'Scout', '.net', 'ChessScout', 'ChessScout.net', 'SCOUT']);
+
 /** Translate a raw string, keeping its surrounding whitespace. */
 function translate(raw: string): string | null {
   const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(raw);
   if (!m) return null;
   const core = m[2].replace(/\s+/g, ' ');
-  if (core.length < 2 || !/[A-Za-z]/.test(core)) return null;
+  if (core.length < 2 || !/[A-Za-z]/.test(core) || BRAND.has(core)) return null;
   const out = lookup(core);
   return out === null || out === core ? null : m[1] + out + m[3];
 }
