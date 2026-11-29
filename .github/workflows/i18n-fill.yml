@@ -26,10 +26,18 @@ jobs:
         run: |
           H=(-H "Authorization: Bearer $RK" -H "Accept: application/json")
           SID=$(curl -fsS "${H[@]}" "https://api.render.com/v1/services?name=chesscoach-api&limit=1" | jq -r '.[0].service.id')
-          K=$(curl -fsS "${H[@]}" "https://api.render.com/v1/services/$SID/env-vars?limit=100" | jq -r '.[].envVar | select(.key=="OPENAI_API_KEY") | .value')
-          [ -n "$K" ] || { echo "No OPENAI_API_KEY on Render"; exit 1; }
+          ALL=$(curl -fsS "${H[@]}" "https://api.render.com/v1/services/$SID/env-vars?limit=100" | jq -c '[.[].envVar]')
+          for G in $(curl -fsS "${H[@]}" "https://api.render.com/v1/env-groups?limit=100" | jq -r --arg s "$SID" '.[] | (.envGroup // .) | select([.serviceLinks[]?.id] | index($s)) | .id'); do
+            ALL=$(jq -c -n --argjson a "$ALL" --argjson b "$(curl -fsS "${H[@]}" "https://api.render.com/v1/env-groups/$G" | jq -c '.envVars // []')" '$a + $b')
+          done
+          get() { echo "$ALL" | jq -r --arg k "$1" '[.[] | select(.key==$k) | .value][0] // empty'; }
+          K=$(get OPENAI_API_KEY); BASE=""
+          if [ -z "$K" ]; then K=$(get AI_INTEGRATIONS_OPENAI_API_KEY); BASE=$(get AI_INTEGRATIONS_OPENAI_BASE_URL); fi
+          [ -n "$K" ] || { echo "No OpenAI key on Render (keys there: $(echo "$ALL" | jq -r '[.[].key] | join(", ")'))"; exit 1; }
           echo "::add-mask::$K"
           echo "OPENAI_API_KEY=$K" >> "$GITHUB_ENV"
+          [ -n "$BASE" ] && echo "OPENAI_BASE_URL=$BASE" >> "$GITHUB_ENV"
+          true
       - name: Find and translate
         env: { I18N_ONLY: "${{ github.event.inputs.only }}" }
         run: |
