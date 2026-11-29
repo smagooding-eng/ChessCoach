@@ -1020,3 +1020,142 @@ export function proCoachNotes(i: BasicCoachInput, viewer?: "white" | "black"): P
   }
   return { pros: P, cons: C, take, themes: bad ? [...new Set(themes)] : [] };
 }
+
+// ── Pro: written summary of the whole game ───────────────────────────────
+// For Pro reviews that don't have the AI's summary (background reviews, or when
+// the AI didn't answer): an overview, what you did well, what to work on and your
+// key mistakes, all read off the review (grades, evals, the coach's notes per move).
+// Win, lose or draw, there's always something to say on both sides.
+export interface WrittenSummary {
+  overview: string;
+  keyMistakes: { moveIndex: number; move: string; whatWentWrong: string; whatYouShouldHaveDone: string; tip: string }[];
+  strengths: string[];
+  improvementAreas: string[];
+  written: true;
+}
+const THEME_WORK: Record<string, { label: string; tip: string }> = {
+  hanging: { label: "Leaving pieces unprotected", tip: "Before you let go of a piece, ask whether it's defended." },
+  fork: { label: "Walking into forks", tip: "Look for squares where one enemy piece could hit two of yours." },
+  pin: { label: "Walking into pins", tip: "Watch for pieces lined up with your king or queen behind them." },
+  skewer: { label: "Walking into skewers", tip: "Don't leave your valuable pieces on the same line as another." },
+  discovered: { label: "Missing discovered attacks", tip: "When an enemy piece moves, check what it uncovers." },
+  "mate-threat": { label: "Missing mate threats", tip: "Every move, look at the checks your opponent has." },
+  "missed-tactic": { label: "Missing winning tactics", tip: "Scan for captures and checks first: there was material to win." },
+  "missed-mate": { label: "Missing checkmates", tip: "When the enemy king is exposed, look at every check." },
+  opening: { label: "Opening principles", tip: "Develop knights and bishops, fight for the center, castle early." },
+  "king-safety": { label: "King safety", tip: "Leave the pawns in front of your king alone unless you have a reason." },
+  structure: { label: "Pawn structure", tip: "Avoid doubled and isolated pawns unless you get something for them." },
+  reply: { label: "Checking your opponent's best reply", tip: "Before you move, look at your opponent's strongest answer." },
+};
+
+export function writeGameSummary(moves: unknown, side: "white" | "black", result: string | null, openingName: string | null = null): WrittenSummary | null {
+  if (!Array.isArray(moves) || moves.length < 6) return null;
+  type M = { moveIndex: number; san: string; color: "white" | "black"; classification: string; evalAfterCp?: number; betterMove?: string | null; fen?: string; coachTake?: string; explanation?: string; coachThemes?: string[] };
+  const all = (refreshBasicReview(moves, true, openingName, side) as M[]).filter((m) => m && typeof m.moveIndex === "number").sort((a, b) => a.moveIndex - b.moveIndex);
+  if (all.length < 6) return null;
+  const BADS = new Set(["inaccuracy", "mistake", "blunder", "missed_win"]);
+  const SERIOUS = new Set(["mistake", "blunder", "missed_win"]);
+  const TOPS = new Set(["best", "excellent", "great", "brilliant"]);
+  const num = (m: M) => `${Math.floor(m.moveIndex / 2) + 1}${m.color === "white" ? "." : "..."}${m.san}`;
+  const better = (m: M) => { const b = (m.betterMove ?? "").split(/\s+[—–-]\s+/)[0].trim(); return b && b !== m.san ? `${Math.floor(m.moveIndex / 2) + 1}${m.color === "white" ? "." : "..."}${b}` : null; };
+  const win = (cp: number) => { const w = Math.abs(cp) >= 9000 ? (cp > 0 ? 100 : 0) : 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1); return side === "white" ? w : 100 - w; };
+  const list = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+
+  // Phase of each move: opening (first 10 moves each), endgame (little material left), middlegame.
+  const phaseOf = (m: M): "opening" | "middlegame" | "endgame" => {
+    if (m.moveIndex < 20) return "opening";
+    try { if (m.fen && nonPawnMaterial(new Chess(m.fen)) <= 14) return "endgame"; } catch { /* ignore */ }
+    return "middlegame";
+  };
+  const mine = all.filter((m) => m.color === side);
+  const theirs = all.filter((m) => m.color !== side);
+  const myBad = mine.filter((m) => BADS.has(m.classification));
+  const mySerious = mine.filter((m) => SERIOUS.has(m.classification));
+  const graded = mine.filter((m) => m.classification !== "book");
+  const tops = graded.filter((m) => TOPS.has(m.classification));
+  const books = mine.filter((m) => m.classification === "book").length;
+
+  // Winning chances move by move (yours), and the biggest swing either way.
+  let prev = 20, swing: { m: M; from: number; to: number } | null = null, low = { v: 100, m: null as M | null }, high = { v: 0, m: null as M | null };
+  const swingOf = new Map<number, number>();
+  for (const m of all) {
+    if (typeof m.evalAfterCp !== "number") continue;
+    const from = win(prev), to = win(m.evalAfterCp);
+    prev = m.evalAfterCp;
+    swingOf.set(m.moveIndex, Math.abs(to - from));
+    if (to < low.v) low = { v: to, m }; if (to > high.v) high = { v: to, m };
+    if (BADS.has(m.classification) && (!swing || Math.abs(to - from) > Math.abs(swing.to - swing.from))) swing = { m, from, to };
+  }
+
+  // Opponent's mistakes you did / didn't punish.
+  const byIdx = new Map(all.map((m) => [m.moveIndex, m]));
+  const chances = theirs.filter((m) => SERIOUS.has(m.classification));
+  const punished = chances.filter((m) => { const r = byIdx.get(m.moveIndex + 1); return r && TOPS.has(r.classification); });
+  const missed = chances.filter((m) => { const r = byIdx.get(m.moveIndex + 1); return r && !TOPS.has(r.classification) && r.classification !== "good"; });
+
+  // ── Overview
+  const res = result === "win" ? "won" : result === "loss" ? "lost" : result === "draw" ? "drew" : null;
+  const nMoves = Math.ceil(all.length / 2);
+  const o: string[] = [];
+  o.push(`${res ? `You ${res} a ${nMoves}-move game` : `A ${nMoves}-move game`}${openingName ? ` in the ${openingName.replace(/^The\s+/i, "")}` : ""}.`);
+  if (graded.length >= 5) o.push(`${tops.length} of your ${graded.length} moves after the opening book were best or excellent, with ${mySerious.length === 0 ? "no serious mistakes" : `${mySerious.length} serious mistake${mySerious.length === 1 ? "" : "s"}`}${myBad.length > mySerious.length ? ` and ${myBad.length - mySerious.length} inaccurac${myBad.length - mySerious.length === 1 ? "y" : "ies"}` : ""}.`);
+  if (swing && Math.abs(swing.to - swing.from) >= 15) {
+    const by = swing.m.color === side ? "your" : "your opponent's";
+    o.push(`The biggest swing was ${by} ${num(swing.m)}: your winning chances went from ${Math.round(swing.from)}% to ${Math.round(swing.to)}%.`);
+  }
+  if (result === "win" && low.m && low.v <= 30) o.push(`You were in trouble after ${num(low.m)} (${Math.round(low.v)}% winning chances) and came back, which takes nerve.`);
+  else if (result !== "win" && high.m && high.v >= 75) o.push(`You had it: after ${num(high.m)} your winning chances were ${Math.round(high.v)}%. Turning a winning position into a win is the next step.`);
+  else if (result === "win" && mySerious.length > 0) o.push(`A win, but not a clean one: against a stronger opponent, ${mySerious.length === 1 ? "that mistake" : "those mistakes"} would likely have cost you.`);
+  else if (result === "win") o.push("A clean win: your opponent got very few chances.");
+
+  // ── What you did well
+  const s: string[] = [];
+  if (graded.length >= 5 && tops.length / graded.length >= 0.5) s.push(`Accurate play: ${tops.length} of ${graded.length} moves were best or excellent.`);
+  const finds = mine.filter((m) => m.classification === "brilliant" || m.classification === "great");
+  if (finds.length) s.push(`Strong find${finds.length === 1 ? "" : "s"}: ${list(finds.slice(0, 3).map(num))}.`);
+  if (punished.length) s.push(`You punished your opponent's mistake${punished.length === 1 ? "" : "s"}: after ${list(punished.slice(0, 3).map(num))}, you found the right reply.`);
+  for (const ph of ["opening", "middlegame", "endgame"] as const) {
+    const pm = mine.filter((m) => phaseOf(m) === ph && m.classification !== "book");
+    if (pm.length >= 4 && !pm.some((m) => BADS.has(m.classification))) s.push(`A clean ${ph}: ${pm.length} moves without a single inaccuracy.`);
+  }
+  if (books >= 4) s.push(`You knew the opening: ${books} moves of theory${openingName ? ` in the ${openingName.replace(/^The\s+/i, "")}` : ""}.`);
+  if (result === "win" && low.m && low.v <= 30) s.push("You kept fighting from a worse position and turned it around.");
+  if (!s.length && tops.length) s.push(`${tops.length} best or excellent move${tops.length === 1 ? "" : "s"}, including ${list(tops.slice(0, 2).map(num))}.`);
+
+  // ── Work on
+  const w: string[] = [];
+  const byTheme = new Map<string, M[]>();
+  for (const m of myBad) for (const t of (m.coachThemes ?? []).slice(0, 1)) if (THEME_WORK[t]) byTheme.set(t, [...(byTheme.get(t) ?? []), m]);
+  for (const [t, ms] of [...byTheme.entries()].sort((a, b) => b[1].length - a[1].length).slice(0, 2)) {
+    w.push(`${THEME_WORK[t].label} (${list(ms.slice(0, 3).map(num))}). ${THEME_WORK[t].tip}`);
+  }
+  if (missed.length) {
+    const r = byIdx.get(missed[0].moveIndex + 1)!;
+    const b = better(r);
+    w.push(`Punishing mistakes: your opponent slipped ${missed.length === 1 ? "once" : `${missed.length} times`} without paying for it${b ? `; after ${num(missed[0])}, ${b} was the reply` : ""}. When they err, look for checks and captures first.`);
+  }
+  const phaseBad = (["opening", "middlegame", "endgame"] as const).map((ph) => ({ ph, n: mySerious.filter((m) => phaseOf(m) === ph).length })).sort((a, b) => b.n - a.n)[0];
+  if (phaseBad && phaseBad.n >= 2) w.push(`Your ${phaseBad.ph}: ${phaseBad.n} of your serious mistakes came there. ${phaseBad.ph === "opening" ? "Stick to development and the center until your pieces are out." : phaseBad.ph === "endgame" ? "Endgames reward patience: activate your king and push passed pawns." : "When the position gets sharp, slow down and check your opponent's forcing moves."}`);
+  const myMissedWins = mine.filter((m) => m.classification === "missed_win");
+  if (myMissedWins.length && !byTheme.has("missed-tactic") && !byTheme.has("missed-mate")) w.push(`Finishing: you had a win at ${list(myMissedWins.slice(0, 2).map(num))}${better(myMissedWins[0]) ? ` (${better(myMissedWins[0])})` : ""}.`);
+  if (!w.length && myBad.length) w.push(`Small slips add up: ${myBad.length} inaccurac${myBad.length === 1 ? "y" : "ies"} (${list(myBad.slice(0, 3).map(num))}). Compare each with the engine's move to see the difference.`);
+  if (!w.length) w.push("Very little to fix in this one. Keep playing opponents at or above your level to find your next weak spot.");
+
+  // ── Key mistakes: your biggest swings.
+  const key = [...mySerious].sort((a, b) => (swingOf.get(b.moveIndex) ?? 0) - (swingOf.get(a.moveIndex) ?? 0)).slice(0, 3).sort((a, b) => a.moveIndex - b.moveIndex).map((m) => {
+    const b = better(m);
+    const t = (m.coachThemes ?? []).find((x) => THEME_WORK[x]);
+    const said = (m.coachTake || m.explanation || "").trim();
+    const bare = (m.betterMove ?? "").split(/\s+[—–-]\s+/)[0].trim();
+    return {
+      moveIndex: m.moveIndex,
+      move: num(m),
+      whatWentWrong: said || `${num(m)} let the advantage slip.`,
+      // the coach's note usually names the better move and the habit already
+      whatYouShouldHaveDone: b && !(bare && said.includes(bare)) ? `${b} was the move.` : "",
+      tip: t && !m.coachTake ? THEME_WORK[t].tip : "",
+    };
+  });
+
+  return { overview: o.join(" "), keyMistakes: key, strengths: s.slice(0, 4), improvementAreas: w.slice(0, 4), written: true };
+}

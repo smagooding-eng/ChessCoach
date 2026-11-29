@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
-import { refreshBasicReview, markBookMoves } from "../lib/basicCoach";
+import { refreshBasicReview, writeGameSummary, markBookMoves } from "../lib/basicCoach";
 import { notifyUser } from "../lib/notify";
 import { logger as appLogger } from "../lib/logger";
 import { db, gamesTable, backgroundJobsTable, usersTable } from "@workspace/db";
@@ -841,7 +841,7 @@ router.get("/games/review-status/:jobId", async (req, res): Promise<void> => {
     if (game?.reviewData) {
       const cached = game.reviewData as Record<string, unknown>;
       const moves = cached.moves ?? cached;
-      const gameSummary = cached.gameSummary ?? null;
+      const gameSummary = await summaryFor(cached, cached.moves ?? cached, game);
       const whiteAccuracy = cached.whiteAccuracy ?? null;
       const blackAccuracy = cached.blackAccuracy ?? null;
       res.json({ status: "done", reviewData: { moves: refreshBasicReview(markBookMoves(moves), aiFlag(cached), game.opening ?? null, aiFlag(cached) ? await coachSideFor(game) : undefined), gameSummary, whiteAccuracy, blackAccuracy, aiCoach: aiFlag(cached) } });
@@ -1327,6 +1327,17 @@ async function saveReview(gameId: number, reviewResult: unknown): Promise<"saved
  *  (an imported game can be stored under another name), then the name it was imported under. */
 async function coachSideFor(game: typeof gamesTable.$inferSelect): Promise<"white" | "black" | undefined> {
   return sideFromNames(game, await ownerNames(game.userId));
+}
+
+/** The game's written summary: the coach's (AI) when there is one; for Pro members,
+ *  otherwise one written from the review itself, so every Pro report has one. */
+async function summaryFor(cached: Record<string, unknown>, moves: unknown, game: typeof gamesTable.$inferSelect): Promise<unknown> {
+  if (cached.gameSummary) return cached.gameSummary;
+  if (!(await aiCoachForOwner(game.userId))) return null;
+  try {
+    const side = (await coachSideFor(game)) ?? "white";
+    return writeGameSummary(moves, side, game.result ?? null, game.opening ?? null);
+  } catch { return null; }
 }
 
 async function aiCoachForOwner(ownerId: string | null | undefined): Promise<boolean> {
@@ -2325,7 +2336,7 @@ router.get("/games/:id/review", async (req, res): Promise<void> => {
   if (game.reviewData) {
     const cached = game.reviewData as Record<string, unknown>;
     let moves = cached.moves ?? cached;
-    const gameSummary = cached.gameSummary ?? null;
+    const gameSummary = await summaryFor(cached, cached.moves ?? cached, game);
     const whiteAccuracy = cached.whiteAccuracy ?? null;
     const blackAccuracy = cached.blackAccuracy ?? null;
     if (Array.isArray(moves) && moves.length > 0 && !cached._v2) {
@@ -2382,7 +2393,7 @@ router.post("/games/:id/review", async (req, res): Promise<void> => {
   if (game.reviewData && !forceReview) {
     const cached = game.reviewData as Record<string, unknown>;
     let moves = cached.moves ?? cached;
-    const gameSummary = cached.gameSummary ?? null;
+    const gameSummary = await summaryFor(cached, cached.moves ?? cached, game);
     const whiteAccuracy = cached.whiteAccuracy ?? null;
     const blackAccuracy = cached.blackAccuracy ?? null;
     if (Array.isArray(moves) && moves.length > 0 && !cached._v2) {
