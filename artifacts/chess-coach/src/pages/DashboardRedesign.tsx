@@ -2,6 +2,7 @@ import { SocialLinks } from '@/components/SocialLinks';
 import { MaintenanceBanner } from '@/components/MaintenanceNotice';
 import { ExtensionCard } from '@/components/ExtensionCard';
 import { TodaysThreeCard } from '@/components/TodaysThreeCard';
+import { StartHereCard } from '@/components/StartHereCard';
 import React, { useEffect, useRef, useState } from 'react';
 import { autoImportLinkedAccounts } from '@/lib/autoImport';
 import { Link, useLocation } from 'wouter';
@@ -186,6 +187,8 @@ export function DashboardRedesign() {
         <MaintenanceBanner className="lg:col-span-2" />
         {authUser && <ExtensionCard className="lg:col-span-2" />}
         <NotifyPrompt id="home" className="lg:col-span-2" reason="Get a heads-up when your games are reviewed, a friend challenges you, or it's your move in a daily game." />
+        {/* First week: the deciding move of their last game, today's 3 and the trial, at the top */}
+        {authUser && <StartHereCard className="lg:col-span-2" card={CARD} border={BORDER} muted={MUTED} />}
 
         {/* ── Player summary ── */}
         <section className="relative overflow-hidden rounded-[20px] p-5 lg:col-span-2" style={{ background: CARD, border: `1px solid ${BORDER}` }}>
@@ -260,7 +263,8 @@ export function DashboardRedesign() {
         </div>
 
         {/* ── Today's 3 puzzles from your games (hidden until there are games) ── */}
-        <TodaysThreeCard className="lg:col-span-2" card={CARD} border={BORDER} muted={MUTED} />
+        {/* After the first week (Start here already has it before then) */}
+        <StartHereCard card={CARD} border={BORDER} muted={MUTED} hideWhenShown fallback={<TodaysThreeCard className="lg:col-span-2" card={CARD} border={BORDER} muted={MUTED} />} />
 
         {/* ── Your live / daily games (hidden when none) ── */}
         <ChallengeInbox className="lg:col-span-2" />
