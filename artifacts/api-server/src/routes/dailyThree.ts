@@ -131,6 +131,55 @@ router.get("/daily-three/status", requireAuth, async (req: Request, res: Respons
   } catch (err) { logger.error({ err }, "[daily-three] status failed"); res.status(500).json({ error: "Couldn't load" }); }
 });
 
+// "Start here" (Home and Games, a member's first week): the move that decided their
+// latest reviewed game, today's 3, and whether they can still take the Pro trial.
+const winFor = (cp: number, side: "white" | "black") => {
+  const w = Math.abs(cp) >= 9000 ? (cp > 0 ? 100 : 0) : 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
+  return side === "white" ? w : 100 - w;
+};
+type RM = { moveIndex: number; san: string; color: string; classification: string; evalAfterCp?: number; betterMove?: string | null };
+router.get("/start-here", requireAuth, async (req: Request, res: Response) => {
+  try {
+    await ensure();
+    const userId = req.user!.id;
+    const [u] = rowsOf(await db.execute(sql`SELECT created_at > now() - interval '7 days' AS fresh, is_premium_override FROM users WHERE id = ${userId}`));
+    if (!u?.fresh) { res.json({ show: false }); return; }
+    const day = localDay(req.query.day);
+    const [d] = rowsOf(await db.execute(sql`SELECT done_at FROM daily_three WHERE user_id = ${userId} AND day = ${day}::date`));
+    const [g] = rowsOf(await db.execute(sql`
+      SELECT id, result, username, white_username, black_username, review_data FROM games
+      WHERE user_id = ${userId} AND review_data IS NOT NULL AND platform IN ('chesscom', 'lichess')
+      ORDER BY played_at DESC NULLS LAST LIMIT 1`));
+    let game: Record<string, unknown> | null = null;
+    if (g) {
+      const me = String(g.username ?? "").toLowerCase();
+      const side: "white" | "black" = String(g.black_username ?? "").toLowerCase() === me ? "black" : "white";
+      const rd = g.review_data as { moves?: RM[] } | RM[] | null;
+      const moves = (Array.isArray(rd) ? rd : rd?.moves ?? []).filter((m) => m && typeof m.moveIndex === "number").sort((a, b) => a.moveIndex - b.moveIndex);
+      let prev = 20, best: { m: RM; from: number; to: number; score: number } | null = null;
+      for (const m of moves) {
+        if (typeof m.evalAfterCp !== "number") continue;
+        const from = winFor(prev, side), to = winFor(m.evalAfterCp, side);
+        prev = m.evalAfterCp;
+        if (!["inaccuracy", "mistake", "blunder", "missed_win"].includes(m.classification)) continue;
+        const score = Math.abs(to - from) * (m.color === side ? 1.5 : 1);
+        if (!best || score > best.score) best = { m, from, to, score };
+      }
+      const opp = side === "white" ? g.black_username : g.white_username;
+      if (best && Math.abs(best.to - best.from) >= 8) {
+        const num = `${Math.floor(best.m.moveIndex / 2) + 1}${best.m.color === "white" ? "." : "..."}`;
+        const b = String(best.m.betterMove ?? "").split(/\s+[—–-]\s+/)[0].trim();
+        game = { id: Number(g.id), opponent: opp, result: g.result, move: `${num}${best.m.san}`, better: b && b !== best.m.san ? `${num}${b}` : null,
+          mine: best.m.color === side, from: Math.round(best.from), to: Math.round(best.to) };
+      } else game = { id: Number(g.id), opponent: opp, result: g.result, move: null, better: null, mine: true, from: null, to: null };
+    }
+    // Never paid and no Pro: they can still take the trial.
+    const { trialOfferEligible } = await import("../lib/checkoutRecovery");
+    const trial = await trialOfferEligible(userId).catch(() => false);
+    res.json({ show: true, game, daily: { doneToday: !!d?.done_at, streak: await streakOf(userId, day) }, trial });
+  } catch (err) { logger.error({ err }, "[start-here] failed"); res.status(500).json({ error: "Couldn't load" }); }
+});
+
 // One puzzle finished (solved first time without help, or not).
 router.post("/daily-three/result", requireAuth, async (req: Request, res: Response) => {
   try {
