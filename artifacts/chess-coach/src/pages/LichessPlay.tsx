@@ -7,7 +7,7 @@ import { useGameBusy } from '@/lib/gameBusy';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { Chess } from 'chess.js';
-import { Loader2, X, Flag, Handshake, RotateCcw, Sparkles, ExternalLink, Zap } from 'lucide-react';
+import { Loader2, X, Flag, Handshake, RotateCcw, Sparkles, ExternalLink, Zap, WifiOff } from 'lucide-react';
 import { ChessBoard } from '@/components/ChessBoard';
 import { GameOverOverlay, OverlayButton } from '@/components/GameOverOverlay';
 import { PT, cardStyle, greenBtn, ghostBtn } from '@/lib/playTheme';
@@ -149,7 +149,14 @@ export function LichessPlay() {
   const [full, setFull] = useState<LichessGameFull | null>(null);
   const [st, setSt] = useState<LichessState | null>(null);
   const [stAt, setStAt] = useState(0);
-  const [gone, setGone] = useState<{ gone: boolean; claimWinInSeconds?: number } | null>(null);
+  const [gone, setGone] = useState<{ gone: boolean; claimWinInSeconds?: number; at?: number } | null>(null);
+  // Opponent left: count down to "Claim win" on their clock, once a second.
+  const [, setGoneTick] = useState(0);
+  useEffect(() => {
+    if (!gone?.gone) return;
+    const t = setInterval(() => setGoneTick((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, [gone?.gone]);
   const [now, setNow] = useState(Date.now());
   const [saving, setSaving] = useState<'idle' | 'saving' | 'saved' | 'failed' | 'notyours'>('idle');
   const [savedId, setSavedId] = useState<number | null>(null);
@@ -257,7 +264,7 @@ export function LichessPlay() {
         // Move sounds come from the board itself (your sound settings, as in ChessScout games).
         setSt(x); setStAt(Date.now());
         if (isOver(x.status)) { setPhase('over'); playMoveSound('gameEnd'); }
-      } else if (x.type === 'opponentGone') setGone(x.gone ? x : null);
+      } else if (x.type === 'opponentGone') setGone(x.gone ? { ...x, at: Date.now() } : null);
       else if (x.type === 'chatLine' && x.room === 'player') addChat(x.username, x.text);
     }, ac.signal).catch(() => {});
     return () => ac.abort();
@@ -451,7 +458,22 @@ export function LichessPlay() {
   const row = (c: 'w' | 'b') => { const p = player(c); return (
     <div className="flex items-center justify-between gap-2 px-1">
       <p className="truncate text-[14px] font-bold" style={{ color: PT.text }}>{p?.title && <span className="mr-1 rounded bg-[#CA3431] px-1 text-[11px] text-white">{p.title}</span>}{nameOf(p)}{p?.rating ? <span className="ml-1.5 font-semibold" style={{ color: PT.muted }}>{p.rating}{p.provisional ? '?' : ''}</span> : null}{(() => { const d = diffs ? (c === 'w' ? diffs.w : diffs.b) : undefined; return typeof d === 'number' && p?.rating ? <span className="ml-1 font-bold" style={{ color: d >= 0 ? PT.green : '#E5484D' }}>→ {p.rating + d} ({d >= 0 ? '+' : ''}{d})</span> : null; })()}{c === myColor && <span className="ml-1.5 text-[9px] font-black uppercase tracking-[0.14em]" style={{ color: PT.green }}>You</span>}</p>
-      {full?.clock && clockChip(c)}
+      <span className="flex shrink-0 items-center gap-1.5">
+        {c !== myColor && gone?.gone && phase === 'playing' && (() => {
+          // On the opponent's clock: they've disconnected, and the count to claiming the win.
+          const left = Math.max(0, Math.ceil((gone.claimWinInSeconds ?? 0) - (Date.now() - (gone.at ?? Date.now())) / 1000));
+          return left > 0 ? (
+            <span className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12.5px] font-black tabular-nums" style={{ background: '#2A1A1B', color: '#FF7A80', border: '1px solid rgba(255,122,128,.4)' }} title="Your opponent disconnected">
+              <WifiOff size={13} /> {left}s
+            </span>
+          ) : (
+            <button onClick={() => void claimVictory(full!.id)} className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[12.5px] font-extrabold" style={greenBtn} title="Your opponent disconnected">
+              <WifiOff size={13} /> Claim win
+            </button>
+          );
+        })()}
+        {full?.clock && clockChip(c)}
+      </span>
     </div>
   ); };
 
@@ -534,12 +556,6 @@ export function LichessPlay() {
           <div className="flex items-center justify-between rounded-lg px-3 py-2 text-xs" style={{ background: 'rgba(255,140,90,0.35)', color: '#fff', border: '1px solid rgba(255,140,90,0.35)' }}>
             <span>Premove: {premove.from} → {premove.to}</span>
             <button onClick={() => setPremove(null)} className="inline-flex items-center gap-1 font-bold"><X className="h-3 w-3" /> Cancel</button>
-          </div>
-        )}
-        {gone?.gone && phase === 'playing' && (
-          <div className="flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-[13px] font-bold" style={{ background: '#121B1D', border: '1px solid rgba(255,255,255,.08)', color: PT.text }}>
-            <span>Your opponent left.{gone.claimWinInSeconds ? ` You can claim the win in ${gone.claimWinInSeconds}s.` : ''}</span>
-            {!gone.claimWinInSeconds && <button onClick={() => void claimVictory(full.id)} className="rounded-lg px-3 py-1.5" style={greenBtn}>Claim win</button>}
           </div>
         )}
         {oppOffersDraw && phase === 'playing' && (
