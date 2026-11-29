@@ -11,6 +11,7 @@ LANGS = {"ar": "Arabic", "bn": "Bengali", "cs": "Czech", "de": "German", "el": "
 DIR = "artifacts/chess-coach/src/locales"
 KEY = os.environ["OPENAI_API_KEY"]
 MODEL = os.environ.get("I18N_MODEL") or "gpt-5.6-luna"
+BASE = (os.environ.get("OPENAI_BASE_URL") or "https://api.openai.com/v1").rstrip("/")
 ONLY = [x for x in os.environ.get("I18N_ONLY", "").split(",") if x]
 
 RULES = """You translate the user interface of ChessScout.net, a chess coaching app (game reviews, puzzles, live play, openings, kids' lessons).
@@ -29,7 +30,7 @@ def ask(lang, batch):
                      {"role": "user", "content": f"Translate into {lang}:\n" + json.dumps({s: "" for s in batch}, ensure_ascii=False)}]}).encode()
     for attempt in range(4):
         try:
-            req = urllib.request.Request("https://api.openai.com/v1/chat/completions", data=body,
+            req = urllib.request.Request(f"{BASE}/chat/completions", data=body,
                 headers={"Authorization": f"Bearer {KEY}", "Content-Type": "application/json"})
             with urllib.request.urlopen(req, timeout=180) as r:
                 out = json.loads(json.loads(r.read())["choices"][0]["message"]["content"])
