@@ -118,6 +118,17 @@ export function LiveGame({ live, onLeave }: { live: ReturnType<typeof useLivePla
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tick, game?.id, game?.fen, game?.status]);
 
+  // Your move shows on the board the moment you play it and stays there while the server
+  // confirms it. Without this the board went back to the old position on the next re-draw
+  // (the clock ticks every fraction of a second) and then played the move again when the
+  // server's answer came: the piece moved, jumped back, and moved again.
+  const [sentMove, setSentMove] = useState<{ fromFen: string; fen: string; from: string; to: string } | null>(null);
+  useEffect(() => { if (sentMove && game && game.fen !== sentMove.fromFen) setSentMove(null); }, [game?.fen]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!sentMove) return;
+    const t = setTimeout(() => setSentMove(null), 5000); // not confirmed (refused or lost): show the real position
+    return () => clearTimeout(t);
+  }, [sentMove]);
   const lastMoveSquares = useMemo(() => {
     if (!game || game.sanMoves.length === 0) return null;
     try {
@@ -172,7 +183,17 @@ export function LiveGame({ live, onLeave }: { live: ReturnType<typeof useLivePla
   const topActive = game.status === 'active' && game.turn !== color;
   const bottomActive = game.status === 'active' && game.turn === color;
 
-  const onMovePlayed = (san: string) => { move(san); };
+  const onMovePlayed = (san: string) => {
+    try {
+      const c = new Chess(game.fen);
+      const m = c.move(san);
+      if (m) setSentMove({ fromFen: game.fen, fen: c.fen(), from: m.from, to: m.to });
+    } catch { /* the server decides */ }
+    move(san);
+  };
+  const pending = !!sentMove && game.fen === sentMove.fromFen;
+  const shownFen = pending ? sentMove!.fen : game.fen;
+  const shownLast = pending ? { from: sentMove!.from, to: sentMove!.to } : lastMoveSquares;
 
   // Abandonment countdowns (ms left before that side loses), synced to the server clock.
   const oppColor: 'w' | 'b' = youAreWhite ? 'b' : 'w';
@@ -363,14 +384,14 @@ export function LiveGame({ live, onLeave }: { live: ReturnType<typeof useLivePla
       <MaterialStrip fen={game.fen} color={youAreWhite ? 'b' : 'w'} className="px-1" />
 
       <ChessBoard
-        fen={browser.viewing && browser.fen ? browser.fen : game.fen}
+        fen={browser.viewing && browser.fen ? browser.fen : shownFen}
         flipped={!youAreWhite}
-        practiceMode={isPlayerTurn && !browser.viewing}
+        practiceMode={isPlayerTurn && !pending && !browser.viewing}
         expectedMoveSan={null}
         onMovePlayed={onMovePlayed}
-        lastMove={browser.viewing ? browser.lastMove : lastMoveSquares}
+        lastMove={browser.viewing ? browser.lastMove : shownLast}
         moveQuality={null}
-        premoveMode={!isPlayerTurn && game.status === 'active' && connected && !browser.viewing}
+        premoveMode={(!isPlayerTurn || pending) && game.status === 'active' && connected && !browser.viewing}
         premoveColor={color}
         premove={premove}
         onPremoveSet={(p) => setPremove(p)}
