@@ -30,6 +30,8 @@ interface SeoPage {
 const IN_APP: Record<string, string> = {
   home: '/', 'play-chess-online': '/live', 'chess-for-kids': '/kids', 'learn-chess': '/beginner', 'chess-puzzles': '/puzzles',
   'chess-tournaments': '/tournaments', 'chess-game-analysis': '/games', 'scout-chess-opponent': '/opponents', pricing: '/subscription',
+  'review-chess-com-games-free': '/games', 'analyze-lichess-games': '/games', 'best-free-chess-game-review': '/games', 'how-to-stop-blundering': '/daily-three',
+  'find-chess-weaknesses': '/analysis', 'chess-com-review-extension': '/games', 'chess-puzzles-from-your-games': '/daily-three',
 };
 // Pages a visitor can open without an account: the button goes straight there.
 const OPEN_TO_VISITORS = new Set(['/kids', '/beginner', '/tournaments']);
@@ -55,9 +57,16 @@ function TopBar() {
 }
 
 /** The page's main button: one-tap signup for visitors (then straight to `inApp`), a plain link for members. */
-function CtaButton({ label, inApp, title }: { label: string; inApp: string; title: string }) {
+function CtaButton({ label, inApp, title, href }: { label: string; inApp: string; title: string; href?: string }) {
   const { isAuthenticated } = useUser();
   const [open, setOpen] = useState(false);
+  if (href && /^https:\/\//.test(href)) {
+    return (
+      <a href={href} target="_blank" rel="noopener" className="inline-flex items-center gap-2 rounded-[14px] px-5 py-3 text-[15px] font-extrabold" style={{ background: RD.green, color: '#FFFFFF' }}>
+        {label} <ArrowRight size={16} />
+      </a>
+    );
+  }
   if (isAuthenticated || OPEN_TO_VISITORS.has(inApp)) {
     return (
       <Link href={inApp} className="inline-flex items-center gap-2 rounded-[14px] px-5 py-3 text-[15px] font-extrabold" style={{ background: RD.green, color: '#FFFFFF' }}>
@@ -126,7 +135,7 @@ export function SeoLanding({ pageKey, lang }: { pageKey?: string; lang?: string 
       <main className="mx-auto w-full max-w-3xl space-y-3 px-4 pb-28 pt-5 md:pb-12">
         <h1 className="text-[28px] font-black leading-tight sm:text-[34px]" style={{ color: RD.text }}>{page.h1}</h1>
         <p className="text-[15px] leading-relaxed" style={{ color: RD.muted }}>{page.intro}</p>
-        <div className="flex flex-wrap items-center gap-3 pt-1"><CtaButton label={page.cta.label} inApp={IN_APP[page.key] ?? '/'} title={page.h1} /><TeacherApprovedBadge size="sm" /></div>
+        <div className="flex flex-wrap items-center gap-3 pt-1"><CtaButton label={page.cta.label} href={page.cta.href} inApp={IN_APP[page.key] ?? '/'} title={page.h1} /><TeacherApprovedBadge size="sm" /></div>
         <div className="grid gap-3 pt-2 sm:grid-cols-2">
           {page.sections.map((s) => (
             <Card key={s.h}>
@@ -148,7 +157,7 @@ export function SeoLanding({ pageKey, lang }: { pageKey?: string; lang?: string 
         )}
         <Card className="text-center">
           <p className="text-[16px] font-extrabold" style={{ color: RD.text }}>{page.h1}</p>
-          <div className="mt-3"><CtaButton label={page.cta.label} inApp={IN_APP[page.key] ?? '/'} title={page.h1} /></div>
+          <div className="mt-3"><CtaButton label={page.cta.label} href={page.cta.href} inApp={IN_APP[page.key] ?? '/'} title={page.h1} /></div>
         </Card>
         {page.related.length > 0 && (
           <nav className="flex flex-wrap gap-x-5 gap-y-2 px-1 pt-1 text-[13.5px]">
