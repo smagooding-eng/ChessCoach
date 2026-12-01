@@ -55,7 +55,7 @@ jobs:
           cp /tmp/render/video.mp4 "/tmp/render/render-$JOB.mp4"
           gh release upload studio-renders "/tmp/render/render-$JOB.mp4" --clobber
           ASSET=$(gh api "repos/${{ github.repository }}/releases/tags/studio-renders" --jq ".assets[] | select(.name==\"render-$JOB.mp4\") | .id")
-          curl -sS -X POST "https://chesscoach-api-kbf8.onrender.com/api/studio/render/$JOB/report" -H 'Content-Type: application/json' \
+          curl -sS -X POST "https://api.chessscout.net/api/studio/render/$JOB/report" -H 'Content-Type: application/json' \
             -d "{\"secret\":\"$SECRET\",\"status\":\"done\",\"assetId\":$ASSET}"
       - name: Tell the app it failed
         if: failure()
@@ -63,7 +63,7 @@ jobs:
           JOB: ${{ github.event.inputs.job }}
           SECRET: ${{ github.event.inputs.secret }}
         run: |
-          curl -sS -X POST "https://chesscoach-api-kbf8.onrender.com/api/studio/render/$JOB/report" -H 'Content-Type: application/json' \
+          curl -sS -X POST "https://api.chessscout.net/api/studio/render/$JOB/report" -H 'Content-Type: application/json' \
             -d "{\"secret\":\"$SECRET\",\"status\":\"failed\",\"error\":\"The video maker hit a problem. Try again.\"}" || true
       - name: Clean up old videos
         if: always()

@@ -43,11 +43,11 @@
   "rewrites": [
     {
       "source": "/push-rotate",
-      "destination": "https://chesscoach-api-kbf8.onrender.com/api/push/rotate"
+      "destination": "https://api.chessscout.net/api/push/rotate"
     },
     {
       "source": "/t/:path*",
-      "destination": "https://chesscoach-api-kbf8.onrender.com/api/t/:path*"
+      "destination": "https://api.chessscout.net/api/t/:path*"
     },
     {
       "source": "/challenge/:code",

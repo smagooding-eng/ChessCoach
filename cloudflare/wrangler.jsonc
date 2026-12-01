@@ -26,6 +26,6 @@
       "!/photo/*", "!/pieces/*", "!/shots/*", "!/three-decoders/*"
     ]
   },
-  "vars": { "API_URL": "https://chesscoach-api-kbf8.onrender.com" },
+  "vars": { "API_URL": "https://api.chessscout.net" },
   "observability": { "enabled": true }
 }

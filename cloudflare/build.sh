@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 if [ -n "$WORKERS_CI" ] && [ -f artifacts/chess-coach/dist/public/index.html ]; then echo "Site already built"; exit 0; fi
 [ -d node_modules ] || pnpm install --frozen-lockfile
 # The live API. One place to change it on move day (or set VITE_API_URL in Cloudflare's build settings).
-LIVE_API="https://chesscoach-api-kbf8.onrender.com"
+LIVE_API="https://api.chessscout.net"
 if [ "$WORKERS_CI_BRANCH" = "preview" ]; then
   # preview.chessscout.net (the chesscoach-preview Worker, built from the preview branch):
   # the preview API once it exists (PREVIEW_API_URL in that Worker's build settings), else the live one

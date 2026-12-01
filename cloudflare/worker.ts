@@ -28,7 +28,7 @@ interface Env extends MonitorEnv {
 type Ctx = { waitUntil: (p: Promise<unknown>) => void };
 type Handler = (req: any, res: any) => unknown;
 
-const RENDER = 'https://chesscoach-api-kbf8.onrender.com';
+const RENDER = 'https://api.chessscout.net';
 const BOT = /.*(bot|Bot|BOT|crawler|spider|facebookexternalhit|Facebot|WhatsApp|Slack|Discord|Telegram|Twitter|LinkedIn|Pinterest|Embedly|Iframely|Quora|Skype|redditbot|Applebot|vkShare|Google-PageRenderer|Snapchat|Viber|Line\/|KakaoTalk|Mastodon|preview|Preview).*/;
 const LANGS = 'es|pt|fr|de|it|nl|pl|ru|uk|tr|ro|cs|hu|el|sv|ar|fa|hi|bn|id|vi|th|tl|zh-cn|zh-tw|ja|ko';
 const SEO_KEYS = 'play-chess-online|chess-for-kids|learn-chess|chess-puzzles|chess-tournaments|chess-game-analysis|scout-chess-opponent';

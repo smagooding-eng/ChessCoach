@@ -2,7 +2,7 @@
 // whether the AI coach ran and where each move's explanation came from.
 // Run by .github/workflows/desktop-shots.yml when audit_reviews is set.
 import { mkdirSync, writeFileSync } from 'fs';
-const API = 'https://chesscoach-api-kbf8.onrender.com';
+const API = 'https://api.chessscout.net';
 const TOKEN = process.env.DESKTOP_SHOT_TOKEN;
 const OUT = process.env.OUT || '/tmp/shots';
 mkdirSync(OUT, { recursive: true });

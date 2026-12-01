@@ -5,7 +5,7 @@ import crypto from "crypto";
 import { db, usersTable } from "@workspace/db";
 import { sql, inArray } from "drizzle-orm";
 
-const API_BASE = (process.env.RENDER_EXTERNAL_URL || process.env.API_PUBLIC_URL || "https://chesscoach-api-kbf8.onrender.com").replace(/\/$/, "");
+const API_BASE = (process.env.RENDER_EXTERNAL_URL || process.env.API_PUBLIC_URL || "https://api.chessscout.net").replace(/\/$/, "");
 
 function secret(): string {
   return process.env.EMAIL_UNSUB_SECRET || process.env.RESEND_API_KEY || process.env.DATABASE_URL || "chessscout-unsub";
