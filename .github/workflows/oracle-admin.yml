@@ -15,7 +15,7 @@ on:
         description: Step to run
         required: true
         type: choice
-        options: [check-render, ip, check, setup-lite, settings-lite, deploy-lite, setup, settings, alerts, deploy-preview, deploy-prod, practice-migrate, refresh-preview, status]
+        options: [check-render, ip, diag, check, setup-lite, settings-lite, deploy-lite, setup, settings, alerts, deploy-preview, deploy-prod, practice-migrate, refresh-preview, status]
 concurrency: { group: oracle-admin, cancel-in-progress: false }
 jobs:
   run:
@@ -81,6 +81,8 @@ jobs:
             check) $SSH "uname -m; lsb_release -ds; nproc; free -m | awk '/Mem/{print \$2\" MB memory\"}'; df -h / | tail -1; getent hosts api.chessscout.net >/dev/null && echo 'api.chessscout.net resolves' || echo 'api.chessscout.net has no DNS yet'"
                    M=$(getent hosts api.chessscout.net | awk '{print $1}'); [ "$M" = "$HOST" ] && echo "DNS points at this server" || echo "DNS does not point at this server yet";;
             ip) echo "Server IP (for the Cloudflare A record): $(echo "$HOST" | sed 's/\./ . /g')";;
+            diag) $SSH "echo -n 'local health: '; curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/api/healthz; docker ps --format '{{.Names}} {{.Status}}'; systemctl is-active caddy; sudo journalctl -u caddy --since '-30 min' --no-pager | grep -iE 'error|certificate obtained|challenge' | tail -8 | cut -c1-260; sudo iptables -L INPUT -n | grep -E 'dpt:(80|443)'; free -m | head -2"
+                   echo -n "From GitHub: "; curl -s -o /dev/null -w '%{http_code}\n' -m 20 https://api.chessscout.net/api/healthz; getent hosts api.chessscout.net | awk '{print "DNS -> " ($1=="'"$HOST"'" ? "this server" : "somewhere else")}';;
             setup-lite) $SSH "sudo bash /opt/chessscout/ops/setup-lite.sh" 2>&1 | grep -E '^==|done|rror' ;;
             settings-lite)
               grep -q '^DATABASE_URL=' /tmp/render.env || { echo "::error::No DATABASE_URL in Render's settings."; exit 1; }
