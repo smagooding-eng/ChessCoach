@@ -81,6 +81,7 @@ export function gameMessage(g: NotifyGame, side: "white" | "black" | null, sessi
       subtitle: "Your coach went through it move by move, free.",
       body: emailP(`${lead}${accText && g.result !== "win" ? accText : ""}`, { center: true, mb: 22 }),
       cta: { label: "See the review &rarr;", href: `${EMAIL.site}${url}` },
+      afterCta: `<p style="margin:14px 0 0;text-align:center;font-size:13px;color:${EMAIL.muted};">Then fix it: <a href="${EMAIL.site}/daily-three" style="color:${EMAIL.green};font-weight:700;text-decoration:none;">today's 3 puzzles from your games &rarr;</a></p>`,
       footerNote: "You're getting this because you linked your chess account to ChessScout.net. We review your new games the same day you play them, and email at most every few days.",
       unsubscribeUrl: unsubUrl,
     }),

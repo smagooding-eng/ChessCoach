@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { TodaysThreeCard } from '@/components/TodaysThreeCard';
 import { StartHereCard } from '@/components/StartHereCard';
 import { Link } from 'wouter';
 import { NotifyPrompt } from '@/components/play/NotifyPrompt';
@@ -162,7 +163,7 @@ export function GamesRedesign() {
           }
         />
 
-        <StartHereCard className="mb-3" card={RD.cardSolid} border={RD.border} muted={RD.muted} />
+        <StartHereCard className="mb-3" card={RD.cardSolid} border={RD.border} muted={RD.muted} fallback={<TodaysThreeCard className="mb-3" card={RD.cardSolid} border={RD.border} muted={RD.muted} />} />
 
         <div className="-mx-1 mb-2.5 flex gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none]" role="tablist" aria-label="Game source">
           {SOURCES.map((s) => {
