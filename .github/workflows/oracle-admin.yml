@@ -15,7 +15,7 @@ on:
         description: Step to run
         required: true
         type: choice
-        options: [check-render, ip, diag, check, setup-lite, settings-lite, deploy-lite, setup, settings, alerts, deploy-preview, deploy-prod, practice-migrate, refresh-preview, status]
+        options: [check-render, ip, diag, stripe-secret, check, setup-lite, settings-lite, deploy-lite, setup, settings, alerts, deploy-preview, deploy-prod, practice-migrate, refresh-preview, status]
 concurrency: { group: oracle-admin, cancel-in-progress: false }
 jobs:
   run:
@@ -76,6 +76,7 @@ jobs:
         env:
           STEP: ${{ inputs.step }}
           TOPIC: ${{ secrets.NTFY_TOPIC }}
+          WHSEC: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
         run: |
           case "$STEP" in
             check) $SSH "uname -m; lsb_release -ds; nproc; free -m | awk '/Mem/{print \$2\" MB memory\"}'; df -h / | tail -1; getent hosts api.chessscout.net >/dev/null && echo 'api.chessscout.net resolves' || echo 'api.chessscout.net has no DNS yet'"
@@ -83,6 +84,12 @@ jobs:
             ip) echo "Server IP (for the Cloudflare A record): $(echo "$HOST" | sed 's/\./ . /g')";;
             diag) $SSH "sudo systemctl restart caddy; sleep 25; echo -n 'local health: '; curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/api/healthz; docker ps --format '{{.Names}} {{.Status}}'; systemctl is-active caddy; sudo journalctl -u caddy --since '-30 min' --no-pager | grep -iE 'certificate obtained|challenge failed' | tail -3 | cut -c1-260; sudo iptables -L INPUT -n | grep -E 'dpt:(80|443)'; free -m | head -2"
                    echo -n "From GitHub: "; curl -s -o /dev/null -w '%{http_code}\n' -m 20 https://api.chessscout.net/api/healthz; getent hosts api.chessscout.net | awk '{print "DNS -> " ($1=="'"$HOST"'" ? "this server" : "somewhere else")}';;
+            stripe-secret)
+              [ -n "$WHSEC" ] || { echo "::error::Add the STRIPE_WEBHOOK_SECRET secret first."; exit 1; }
+              printf '%s\n' "$WHSEC" | $SSH 'read -r W; F=/opt/chessscout/prod.env; sed -i "/^STRIPE_WEBHOOK_SECRET=/d" $F; echo "STRIPE_WEBHOOK_SECRET=$W" >> $F
+                I=$(docker inspect -f "{{.Config.Image}}" chessscout-prod); docker rm -f chessscout-prod >/dev/null
+                docker run -d --name chessscout-prod --restart unless-stopped --network host --env-file $F -e PORT=8080 "$I" node --max-old-space-size=420 --enable-source-maps artifacts/api-server/dist/index.mjs >/dev/null
+                for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/api/healthz >/dev/null 2>&1 && { echo "Saved; server restarted and healthy."; exit 0; }; sleep 2; done; echo "Server did not come back"; exit 1';;
             setup-lite) $SSH "sudo bash /opt/chessscout/ops/setup-lite.sh" 2>&1 | grep -E '^==|done|rror' ;;
             settings-lite)
               grep -q '^DATABASE_URL=' /tmp/render.env || { echo "::error::No DATABASE_URL in Render's settings."; exit 1; }
