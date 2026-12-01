@@ -9,7 +9,7 @@ jobs:
     steps:
       - name: Response times
         run: |
-          B=https://chesscoach-api-kbf8.onrender.com
+          B=https://api.chessscout.net
           for u in https://chessscout.net/ "$B/api/healthz" "$B/api/healthz/deep" "$B/api/puzzles/daily" "$B/api/stats/public"; do
             for i in 1 2 3; do curl -s -o /dev/null -m 30 -w "%{http_code} %{time_total}s  $u\n" "$u"; done
           done

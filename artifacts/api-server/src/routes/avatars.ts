@@ -13,7 +13,7 @@ import { logger } from "../lib/logger";
 // "/api/avatars/" path, so they win over a Chess.com avatar.
 const router: IRouter = Router();
 
-const API_BASE = (process.env.RENDER_EXTERNAL_URL || process.env.API_PUBLIC_URL || "https://chesscoach-api-kbf8.onrender.com").replace(/\/$/, "");
+const API_BASE = (process.env.RENDER_EXTERNAL_URL || process.env.API_PUBLIC_URL || "https://api.chessscout.net").replace(/\/$/, "");
 const IMG_RE = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/;
 const MAX_BYTES = 400_000;
 

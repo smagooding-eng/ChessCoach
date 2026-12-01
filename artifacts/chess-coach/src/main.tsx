@@ -29,7 +29,7 @@ if (!STUDIO_FRAME) analytics.init({
     frameworkVersion: "7",
     agent: "other",
   },
-  tracingHosts: ["chesscoach-api-kbf8.onrender.com"],
+  tracingHosts: ["api.chessscout.net"],
 });
 
 // Some standalone iOS PWAs (launched from the home screen) fail to honor

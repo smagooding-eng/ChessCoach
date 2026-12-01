@@ -11,7 +11,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 // "Shann challenges you to a game of chess".
 
 const SITE = 'https://chessscout.net';
-const API = (process.env.VITE_API_URL || process.env.API_URL || 'https://chesscoach-api-kbf8.onrender.com').replace(/\/+$/, '');
+const API = (process.env.VITE_API_URL || process.env.API_URL || 'https://api.chessscout.net').replace(/\/+$/, '');
 
 // Crawlers never run the page's JavaScript, so they're reported to the API
 // here (Admin > Bots & Crawlers). Short timeout; never holds up the reply long.

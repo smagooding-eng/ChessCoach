@@ -9,7 +9,7 @@ import { writeFileSync, mkdirSync } from 'fs';
 import { execFileSync } from 'child_process';
 
 const SITE = process.env.SITE || 'https://chessscout.net';
-const API = process.env.API || 'https://chesscoach-api-kbf8.onrender.com';
+const API = process.env.API || 'https://api.chessscout.net';
 const { JOB = '', SECRET = '', TOKEN = '' } = process.env;
 const OUT = process.env.OUT || 'render-out';
 const URL_ = process.env.RENDER_URL || `${SITE}/studio-render?job=${encodeURIComponent(JOB)}&cs_shot=1`;

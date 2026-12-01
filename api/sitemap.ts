@@ -10,7 +10,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 // valid XML. Responses are cached at the edge for an hour.
 
 const SITE = 'https://chessscout.net';
-const API = (process.env.VITE_API_URL || process.env.API_URL || 'https://chesscoach-api-kbf8.onrender.com').replace(/\/+$/, '');
+const API = (process.env.VITE_API_URL || process.env.API_URL || 'https://api.chessscout.net').replace(/\/+$/, '');
 
 const CORE: [string, string, string][] = [
   ['/', 'weekly', '1.0'],
