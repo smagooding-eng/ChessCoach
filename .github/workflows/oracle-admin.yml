@@ -15,7 +15,7 @@ on:
         description: Step to run
         required: true
         type: choice
-        options: [check-render, check, setup-lite, settings-lite, deploy-lite, setup, settings, alerts, deploy-preview, deploy-prod, practice-migrate, refresh-preview, status]
+        options: [check-render, ip, check, setup-lite, settings-lite, deploy-lite, setup, settings, alerts, deploy-preview, deploy-prod, practice-migrate, refresh-preview, status]
 concurrency: { group: oracle-admin, cancel-in-progress: false }
 jobs:
   run:
@@ -80,6 +80,7 @@ jobs:
           case "$STEP" in
             check) $SSH "uname -m; lsb_release -ds; nproc; free -m | awk '/Mem/{print \$2\" MB memory\"}'; df -h / | tail -1; getent hosts api.chessscout.net >/dev/null && echo 'api.chessscout.net resolves' || echo 'api.chessscout.net has no DNS yet'"
                    M=$(getent hosts api.chessscout.net | awk '{print $1}'); [ "$M" = "$HOST" ] && echo "DNS points at this server" || echo "DNS does not point at this server yet";;
+            ip) echo "Server IP (for the Cloudflare A record): $(echo "$HOST" | sed 's/\./ . /g')";;
             setup-lite) $SSH "sudo bash /opt/chessscout/ops/setup-lite.sh" 2>&1 | grep -E '^==|done|rror' ;;
             settings-lite)
               grep -q '^DATABASE_URL=' /tmp/render.env || { echo "::error::No DATABASE_URL in Render's settings."; exit 1; }
