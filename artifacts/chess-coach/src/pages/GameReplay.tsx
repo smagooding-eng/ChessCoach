@@ -1001,6 +1001,18 @@ export function GameReplay() {
 
   const currentFen = currentMove === 0 ? gameStartFen : (moves[currentMove - 1]?.fen ?? gameStartFen);
 
+  // Opened from a puzzle (?at=<board>): go to the move the member played from that position.
+  const atDone = useRef<string | null>(null);
+  useEffect(() => {
+    const at = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('at') : null;
+    if (!at || !moves.length || atDone.current === `${id}:${at}`) return;
+    const board = (f?: string | null) => (f ?? '').split(' ')[0];
+    let ply = board(gameStartFen) === at ? 0 : -1;
+    if (ply < 0) for (let i = 0; i < moves.length; i++) if (board(moves[i]?.fen) === at) { ply = i + 1; break; }
+    atDone.current = `${id}:${at}`;
+    if (ply >= 0) { setIsPlaying(false); setPracticeMode(false); setCurrentMove(Math.min(moves.length, ply + 1)); }
+  }, [id, moves, gameStartFen]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const lastMove = useMemo(() => {
     if (currentMove === 0) return null;
     const move = moves[currentMove - 1];

@@ -3,8 +3,9 @@
 // shows the same three. If their games haven't produced three yet, more are made
 // from their reviewed games first; rated puzzles near their level fill any gap.
 import { useEffect, useRef, useState } from 'react';
+import { Chess } from 'chess.js';
 import { Link } from 'wouter';
-import { ArrowLeft, Bell, Check, ChevronRight, Puzzle as PuzzleGlyph } from 'lucide-react';
+import { ArrowLeft, Bell, Check, ChevronRight, Puzzle as PuzzleGlyph, Search } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { PuzzleSet } from '@/components/puzzles/PuzzleRun';
 import type { TacticPuzzleData } from '@/components/tactics/TacticPuzzle';
@@ -15,6 +16,20 @@ const MUTED = '#8F9997', GREEN = '#81B64C', CARD = '#182123', CARD2 = '#212B2D',
 type DP = TacticPuzzleData & { fromYourGame: boolean; gameId: number | null; opponent: string | null };
 type Data = { day: string; puzzles: DP[]; doneToday: boolean; solvedToday: number; streak: number; needMore: boolean };
 
+// Progress through today's set, kept for this visit so opening a game's review and coming
+// back doesn't start the set over.
+const progKey = (day: string) => `d3-progress-${day}`;
+type Progress = { done: number[]; clean: number };
+const readProgress = (day: string): Progress => { try { const v = JSON.parse(sessionStorage.getItem(progKey(day)) || 'null'); if (v && Array.isArray(v.done)) return { done: v.done.map(Number), clean: Number(v.clean) || 0 }; } catch { /* none */ } return { done: [], clean: 0 }; };
+const saveProgress = (day: string, v: Progress) => { try { sessionStorage.setItem(progKey(day), JSON.stringify(v)); } catch { /* private mode */ } };
+
+// The board where it was the member's move in that game (game puzzles that were reshaped start one
+// move earlier, with the opponent's move), so the review opens on the move they played there.
+function placementAt(p: DP): string {
+  try { const c = new Chess(p.fen); if (p.setup && p.moves[0]) c.move({ from: p.moves[0].slice(0, 2), to: p.moves[0].slice(2, 4), promotion: (p.moves[0][4] as 'q' | undefined) }); return c.fen().split(' ')[0]; }
+  catch { return p.fen.split(' ')[0]; }
+}
+
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 export default function DailyThreePage() {
@@ -22,7 +37,8 @@ export default function DailyThreePage() {
   const [error, setError] = useState<string | null>(null);
   const [making, setMaking] = useState(false);
   const [finished, setFinished] = useState<{ streak: number; solved: number } | null>(null);
-  const solved = useRef(0);
+  const solved = useRef(readProgress(today()).clean);
+  const startSolved = useRef(readProgress(today()).done);
   const push = usePushNotifications();
   const notifyOn = push.permission === 'granted' && push.isSubscribed;
   const canAsk = !notifyOn && push.permission !== 'denied' && push.permission !== 'unsupported';
@@ -47,7 +63,7 @@ export default function DailyThreePage() {
   }, []);
 
   const onResult = (p: TacticPuzzleData, clean: boolean) => {
-    if (clean) solved.current++;
+    if (clean) { solved.current++; saveProgress(today(), { ...readProgress(today()), clean: solved.current }); }
     void apiFetch('/api/daily-three/result', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ puzzleId: p.id, solved: clean }) }).catch(() => {});
   };
   const onDone = async () => {
@@ -106,7 +122,22 @@ export default function DailyThreePage() {
             {data.puzzles[0]?.fromYourGame && (
               <p className="mb-3 text-[13px] leading-snug" style={{ color: MUTED }}>Each one is a position from your own game where there was a better move. Find it.</p>
             )}
-            <PuzzleSet puzzles={data.puzzles} onResult={onResult} onDone={() => { void onDone(); }} />
+            <PuzzleSet puzzles={data.puzzles} onResult={onResult} onDone={() => { void onDone(); }} startSolved={startSolved.current}
+              onSolved={(p) => { const pr = readProgress(today()); if (!pr.done.includes(p.id)) saveProgress(today(), { ...pr, done: [...pr.done, p.id] }); }}
+              after={(p) => {
+                const dp = p as DP;
+                if (!dp.fromYourGame || !dp.gameId) return null;
+                return (
+                  <Link href={`/games/${dp.gameId}?review=1&at=${encodeURIComponent(placementAt(dp))}`} className="flex items-center gap-3 rounded-[14px] px-4 py-3" style={{ background: CARD, border: `1px solid ${BORDER}` }}>
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px]" style={{ background: CARD2, color: GREEN }}><Search size={17} /></span>
+                    <span className="min-w-0 flex-1">
+                      <b className="block text-[14.5px] font-extrabold">See this moment in your game</b>
+                      <span className="block truncate text-[12.5px]" style={{ color: MUTED }}>{dp.opponent ? `Your review vs ${dp.opponent}` : 'Open the game review'}</span>
+                    </span>
+                    <ChevronRight size={18} style={{ color: GREEN }} />
+                  </Link>
+                );
+              }} />
           </>
         )}
     </div>
