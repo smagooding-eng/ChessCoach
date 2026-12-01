@@ -15,7 +15,7 @@ on:
         description: Step to run
         required: true
         type: choice
-        options: [check-render, check, setup, settings, alerts, deploy-preview, deploy-prod, practice-migrate, refresh-preview, status]
+        options: [check-render, check, setup-lite, settings-lite, deploy-lite, setup, settings, alerts, deploy-preview, deploy-prod, practice-migrate, refresh-preview, status]
 concurrency: { group: oracle-admin, cancel-in-progress: false }
 jobs:
   run:
@@ -38,7 +38,7 @@ jobs:
           mkdir -p ~/.ssh && printf '%s' "$KEY" | python3 ops/oracle/pemfix.py > ~/.ssh/k && chmod 600 ~/.ssh/k
           echo "SSH=ssh -i $HOME/.ssh/k -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ConnectTimeout=20 ubuntu@$HOST" >> "$GITHUB_ENV"
       - name: Render settings
-        if: inputs.step == 'settings' || inputs.step == 'practice-migrate' || inputs.step == 'check-render'
+        if: inputs.step == 'settings' || inputs.step == 'settings-lite' || inputs.step == 'practice-migrate' || inputs.step == 'check-render'
         env: { RK: "${{ secrets.RENDER_API_KEY }}" }
         run: |
           [ -n "$RK" ] || { echo "::error::Add the RENDER_API_KEY secret first."; exit 1; }
@@ -59,6 +59,12 @@ jobs:
           echo "Setting names: $(cut -d= -f1 /tmp/render.env | sort | tr '\n' ' ')"
           echo "Got $(wc -l < /tmp/render.env) settings from Render."
           grep -q '^DATABASE_URL=' /tmp/render.env || echo "::warning::No DATABASE_URL among the service's own settings (it may be in an environment group)."
+      - name: Build the server image (small server)
+        if: inputs.step == 'deploy-lite'
+        run: |
+          docker build -q -f artifacts/api-server/Dockerfile -t "chessscout:prod-${GITHUB_SHA::7}" . >/dev/null
+          docker save "chessscout:prod-${GITHUB_SHA::7}" | gzip -1 > /tmp/api-image.tar.gz
+          echo "Image: $(du -h /tmp/api-image.tar.gz | cut -f1)"
       - name: Copy scripts
         if: inputs.step != 'check-render'
         run: |
@@ -72,7 +78,20 @@ jobs:
           TOPIC: ${{ secrets.NTFY_TOPIC }}
         run: |
           case "$STEP" in
-            check) $SSH "uname -m; lsb_release -ds; nproc; free -g | awk '/Mem/{print \$2\" GB memory\"}'; df -h / | tail -1";;
+            check) $SSH "uname -m; lsb_release -ds; nproc; free -m | awk '/Mem/{print \$2\" MB memory\"}'; df -h / | tail -1; getent hosts api.chessscout.net >/dev/null && echo 'api.chessscout.net resolves' || echo 'api.chessscout.net has no DNS yet'"
+                   M=$(getent hosts api.chessscout.net | awk '{print $1}'); [ "$M" = "$HOST" ] && echo "DNS points at this server" || echo "DNS does not point at this server yet";;
+            setup-lite) $SSH "sudo bash /opt/chessscout/ops/setup-lite.sh" 2>&1 | grep -E '^==|done|rror' ;;
+            settings-lite)
+              grep -q '^DATABASE_URL=' /tmp/render.env || { echo "::error::No DATABASE_URL in Render's settings."; exit 1; }
+              umask 077
+              { sed -e 's/\r$//' -e '/^\s*#/d' -e '/^\s*$/d' /tmp/render.env | grep -vE '^(PORT|NODE_ENV|RENDER[A-Z_]*|PUBLIC_APP_URL|API_PUBLIC_URL|PREVIEW_[A-Z_]*|STRIPE_TEST_[A-Z_]*|CS_STANDBY)=' || true
+                echo "NODE_ENV=production"; echo "PUBLIC_APP_URL=https://api.chessscout.net"; echo "API_PUBLIC_URL=https://api.chessscout.net"
+                grep -q '^CORS_ORIGIN=' /tmp/render.env || echo "CORS_ORIGIN=https://chessscout.net"; } > /tmp/prod.env
+              scp -q -i ~/.ssh/k /tmp/prod.env "ubuntu@$HOST:/opt/chessscout/prod.env"; rm -f /tmp/prod.env
+              $SSH "chmod 600 /opt/chessscout/prod.env; touch /opt/chessscout/LIVE; echo Saved \$(wc -l < /opt/chessscout/prod.env) settings.";;
+            deploy-lite)
+              scp -q -i ~/.ssh/k /tmp/api-image.tar.gz "ubuntu@$HOST:/tmp/api-image.tar.gz"
+              $SSH "bash /opt/chessscout/ops/run-lite.sh ${GITHUB_SHA::7}";;
             setup) $SSH "sudo bash /opt/chessscout/ops/01-setup.sh";;
             settings)
               scp -q -i ~/.ssh/k /tmp/render.env "ubuntu@$HOST:/tmp/render.env"
