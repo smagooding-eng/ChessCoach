@@ -1,0 +1,32 @@
+name: Server and database status
+
+# Prints only status words (no secrets): is the Render service suspended,
+# how did the last deploys go, does the API answer, can the database be reached.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check
+        env: { RK: "${{ secrets.RENDER_API_KEY }}" }
+        run: |
+          H=(-H "Authorization: Bearer $RK" -H "Accept: application/json")
+          S=$(curl -sS "${H[@]}" "https://api.render.com/v1/services?name=chesscoach-api&limit=1")
+          echo "Render service: $(echo "$S" | jq -c '.[0].service | {suspended, suspenders, type, plan: .serviceDetails.plan, updatedAt}')"
+          SID=$(echo "$S" | jq -r '.[0].service.id')
+          echo "Last deploys:"; curl -sS "${H[@]}" "https://api.render.com/v1/services/$SID/deploys?limit=4" | jq -c '.[].deploy | {status, createdAt, finishedAt}'
+          echo "Owner: $(curl -sS "${H[@]}" "https://api.render.com/v1/owners?limit=5" | jq -c '[.[].owner | {type}]')"
+          echo "API health: $(curl -s -o /tmp/h -w '%{http_code}' -m 40 https://chesscoach-api-kbf8.onrender.com/api/healthz) $(head -c 150 /tmp/h | tr -d '\n')"
+          DB=$(curl -fsS "${H[@]}" "https://api.render.com/v1/services/$SID/env-vars?limit=100" | jq -r '.[].envVar | select(.key=="DATABASE_URL") | .value')
+          if [ -z "$DB" ]; then
+            for G in $(curl -fsS "${H[@]}" "https://api.render.com/v1/env-groups?limit=100" | jq -r --arg s "$SID" '.[] | (.envGroup // .) | select([.serviceLinks[]?.id] | index($s)) | .id'); do
+              DB=$(curl -fsS "${H[@]}" "https://api.render.com/v1/env-groups/$G" | jq -r '.envVars[]? | select(.key=="DATABASE_URL") | .value'); [ -n "$DB" ] && break
+            done
+          fi
+          echo "::add-mask::$DB"
+          sudo apt-get install -y -qq postgresql-client >/dev/null 2>&1 || true
+          OUT=$(PGCONNECT_TIMEOUT=30 psql "$DB" -tAc "select 'database ok'" 2>&1 | head -3 | sed -E 's/ep-[a-z0-9-]+/ep-***/g; s/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/***/g')
+          echo "Database: $OUT"
