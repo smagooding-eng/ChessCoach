@@ -728,7 +728,7 @@ export function ChessBoard({
       {(() => {
         // With Confirm Moves on, the clock lever stays put under the board: dimmed and
         // pressed down until a move is waiting, then it lifts. Nothing appears or vanishes.
-        const keep = confirmMoves && !suppressConfirmMoves && !expectedMoveSan;
+        const keep = confirmMoves && !suppressConfirmMoves && !expectedMoveSan && !boardOverlay; // not once the game is over
         if (!pendingMove && !keep) {
           return confirmTarget === undefined && !promotionPending && reserveConfirmSpace && confirmMoves && !suppressConfirmMoves
             ? <div aria-hidden className={`mt-3 h-[68px] ${sidePanel ? 'lg:hidden' : ''}`} /> : null;

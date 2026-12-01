@@ -281,8 +281,8 @@ export function GameOverOverlay({
   if (closed) {
     return (
       <button type="button" onClick={() => setClosed(false)}
-        className="absolute left-1/2 top-2 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-black shadow-lg"
-        style={{ background: 'rgba(18,27,29,.92)', color: '#F5F7F6', border: '1px solid rgba(255,255,255,.12)' }}>
+        className="absolute bottom-full right-0 mb-1 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-black"
+        style={{ background: '#1D2628', color: '#F5F7F6', border: '1px solid rgba(255,255,255,.12)' }}>
         <span className="h-2 w-2 rounded-full" style={{ background: accent }} />
         {title} · Show result
       </button>
