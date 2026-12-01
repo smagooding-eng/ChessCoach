@@ -700,6 +700,7 @@ function Router() {
       <Route path="/streams" component={PStreams} />
       <Route path="/beginner/:unit/:lesson" component={PBeginnerLessonPlay} />
       <Route path="/beginner" component={PBeginnerPath} />
+      <Route path="/beginners" component={PBeginnerPath} />
       <Route path="/kids/benny" component={PKidsGame} />
       <Route path="/kids/tactics" component={PKidsTactics} />
       <Route path="/kids/:world/:level" component={PKidsPlay} />
