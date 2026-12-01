@@ -238,6 +238,28 @@ function EveryGameAsk() {
   );
 }
 
+// End of every review (after the first): today's 3, while they're not done for the day.
+function DailyNudge({ onOpen }: { onOpen: () => void }) {
+  const [s, setS] = useState<{ doneToday: boolean; hasGames: boolean; streak: number } | null>(null);
+  useEffect(() => {
+    const d = new Date(); const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    let off = false;
+    void apiFetch(`/api/daily-three/status?day=${day}`, { credentials: 'include' }).then((r) => (r.ok ? r.json() : null)).then((v) => { if (!off) setS(v); }).catch(() => {});
+    return () => { off = true; };
+  }, []);
+  if (!s?.hasGames || s.doneToday) return null;
+  return (
+    <button onClick={onOpen} className="mx-3 mt-2 flex w-[calc(100%-1.5rem)] items-center gap-3 rounded-[16px] px-3.5 py-3 text-left" style={{ background: '#162022', border: '1px solid rgba(255,255,255,.08)' }}>
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[12px] text-[18px] font-black" style={{ background: '#212B2D', color: GREEN }}>3</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[14.5px] font-extrabold text-white">Fix it: today's 3 puzzles</span>
+        <span className="block text-[12px] leading-snug" style={{ color: '#AEB6B3' }}>{s.streak > 0 ? `Keep your ${s.streak}-day streak. ` : ''}Positions from your own games where the better move was there. About 2 minutes.</span>
+      </span>
+      <ChevronRight size={18} className="shrink-0" style={{ color: GREEN }} />
+    </button>
+  );
+}
+
 function FirstReviewNext({ onDaily, onPlay, onHome, offerTrial, askedAbove }: { onDaily: () => void; onPlay: () => void; onHome: () => void; offerTrial?: boolean; /** the deciding-move card just above already asks for notifications */ askedAbove?: boolean }) {
   const { permission, isSubscribed, subscribe, loading } = usePushNotifications();
   // Free accounts that can still take the trial: the offer, inline (not a popup).
@@ -266,7 +288,7 @@ function FirstReviewNext({ onDaily, onPlay, onHome, offerTrial, askedAbove }: { 
     <div className="mx-3 mt-2 rounded-[16px] p-3.5" style={{ background: '#162022', border: '1px solid rgba(255,255,255,.08)' }}>
       <p className="text-[15px] font-extrabold text-white">What's next</p>
       <div className="mt-2.5 space-y-2">
-        <button onClick={onDaily} className={row} style={{ background: 'rgba(129,182,76,.14)', border: '1px solid rgba(129,182,76,.35)' }}>
+        <button onClick={onDaily} className={row} style={{ background: '#212B2D', border: '1px solid rgba(255,255,255,.12)' }}>
           <span className="min-w-0 flex-1">
             <span className="block text-[14px] font-extrabold text-white">Fix it: today's 3 puzzles</span>
             <span className="block text-[12px] leading-snug" style={{ color: '#AEB6B3' }}>Positions from your own games where the better move was there. New ones every day.</span>
@@ -855,6 +877,7 @@ export function GuidedReview({ moves, startFen, reviewMoves, ply, setPly, flippe
         {firstReview && status === 'ready' && mode.kind === 'main' && ((decisive && (ply === decisive.ply || seenDecisive)) || atEnd) && (
           <FirstReviewNext askedAbove={!!decisive && ply === decisive.ply} offerTrial={!canFullAnalysis} onDaily={() => navigateTo('/daily-three')} onPlay={() => navigateTo('/play')} onHome={() => navigateTo('/')} />
         )}
+        {!firstReview && atEnd && status === 'ready' && mode.kind === 'main' && <DailyNudge onOpen={() => navigateTo('/daily-three')} />}
         {/* End of game summary */}
         {atEnd && (
           <div className="mx-3 mt-2 rounded-[16px] p-3" style={{ background: '#162022', border: '1px solid rgba(255,255,255,.08)' }}>
