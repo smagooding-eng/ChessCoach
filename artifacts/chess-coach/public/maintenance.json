@@ -2,7 +2,7 @@
   "_how": "Scheduled downtime notice. Two ways: (1) notice (+ until, a date it stops showing): a general banner with no set time. (2) start and end (ISO time with offset, e.g. 2026-11-29T02:00:00-05:00): a banner with the exact time from up to 7 days before, and an 'upgrading' screen during the window. A set start/end takes over from notice. Leave notice and start empty when nothing is planned.",
   "notice": "",
   "until": "",
-  "start": "2026-12-01T06:00:00-05:00",
-  "end": "2026-12-02T06:00:00-05:00",
-  "message": "ChessScout is getting a quick fix and will be back shortly. Your games, reviews and progress are safe."
+  "start": "",
+  "end": "",
+  "message": ""
 }
