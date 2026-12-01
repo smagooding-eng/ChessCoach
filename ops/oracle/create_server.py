@@ -93,11 +93,11 @@ def network(cfg, tenancy):
     return sub.id
 
 
-def ubuntu_image(compute, tenancy):
-    imgs = compute.list_images(tenancy, operating_system="Canonical Ubuntu", operating_system_version="24.04", shape="VM.Standard.A1.Flex", sort_by="TIMECREATED", sort_order="DESC").data
+def ubuntu_image(compute, tenancy, shape="VM.Standard.A1.Flex"):
+    imgs = compute.list_images(tenancy, operating_system="Canonical Ubuntu", operating_system_version="24.04", shape=shape, sort_by="TIMECREATED", sort_order="DESC").data
     imgs = [i for i in imgs if "minimal" not in i.display_name.lower()] or imgs
     if not imgs:
-        sys.exit("No Ubuntu 24.04 ARM image found")
+        sys.exit(f"No Ubuntu 24.04 image found for {shape}")
     return imgs[0].id
 
 
@@ -126,6 +126,10 @@ def main():
         return
     subnet = network(cfg, tenancy)
     image = ubuntu_image(compute, tenancy)
+    try:
+        micro_image = ubuntu_image(compute, tenancy, MICRO)
+    except SystemExit:
+        micro_image = None
     ads = [a.name for a in oci.identity.IdentityClient(cfg).list_availability_domains(tenancy).data]
     key = ssh_public_key()
     # "create 340": keep trying for up to 340 minutes, a round a minute (GitHub's schedule is unreliable)
@@ -134,7 +138,7 @@ def main():
     rounds = 0
     while True:
         rounds += 1
-        if try_once(compute, tenancy, subnet, image, ads, key, quiet=rounds > 1):
+        if try_once(compute, tenancy, subnet, image, ads, key, quiet=rounds > 1, micro_image=micro_image):
             return
         if time.time() + 70 > end:
             print(f"Oracle had no room in {rounds} round(s); the next run tries again.")
@@ -142,7 +146,12 @@ def main():
         time.sleep(60)
 
 
-def try_once(compute, tenancy, subnet, image, ads, key, quiet=False):
+MICRO = "VM.Standard.E2.1.Micro"   # Always Free AMD, 1 GB: usually has room when the ARM servers don't
+
+
+def try_once(compute, tenancy, subnet, image, ads, key, quiet=False, micro_image=None):
+    if micro_image and try_micro(compute, tenancy, subnet, micro_image, ads, key, quiet):
+        return True
     for ocpus, mem in ((2, 12), (1, 6)):
         for ad in ads:
             label = f"{ocpus} OCPU / {mem} GB in AD-{ad.split('-')[-1]}"
@@ -168,6 +177,25 @@ def try_once(compute, tenancy, subnet, image, ads, key, quiet=False):
                     print(f"Over the free limit for {label}; trying smaller")
                     break
                 raise
+    return False
+
+
+def try_micro(compute, tenancy, subnet, image, ads, key, quiet):
+    for ad in ads:
+        try:
+            compute.launch_instance(oci.core.models.LaunchInstanceDetails(
+                compartment_id=tenancy, availability_domain=ad, display_name=NAME, shape=MICRO,
+                source_details=oci.core.models.InstanceSourceViaImageDetails(image_id=image, boot_volume_size_in_gbs=50),
+                create_vnic_details=oci.core.models.CreateVnicDetails(subnet_id=subnet, assign_public_ip=True),
+                metadata={"ssh_authorized_keys": key}))
+            print(f"Created: AMD micro (1 GB) in AD-{ad.split('-')[-1]}")
+            notify("Your ChessScout server (AMD micro, 1 GB) is being created. Tell Claude.")
+            return True
+        except oci.exceptions.ServiceError as e:
+            msg = (e.message or "").lower()
+            if not quiet:
+                print(f"AMD micro in AD-{ad.split('-')[-1]}: {e.status} {msg[:90]}")
+            time.sleep(2)
     return False
 
 
