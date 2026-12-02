@@ -22,7 +22,7 @@ const uci = (c: Chess, u: string) => { try { return c.move({ from: u.slice(0, 2)
 
 /** One puzzle with clear feedback: right or wrong after every move, a hint, the answer after 3
  *  tries, and a big Next button. clean = solved with no wrong move and no help. */
-function PathPuzzle({ p, last, onNext, after }: { p: TacticPuzzleData; last: boolean; onNext: (clean: boolean) => void; after?: React.ReactNode }) {
+function PathPuzzle({ p, last, onNext, after, top }: { p: TacticPuzzleData; last: boolean; onNext: (clean: boolean) => void; after?: React.ReactNode; top?: React.ReactNode }) {
   const chess = useMemo(() => new Chess(p.fen), [p.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const solution = p.setup ? p.moves.slice(1) : p.moves;
   const me = useMemo(() => { const t = new Chess(p.fen).turn(); return p.setup ? (t === 'w' ? 'b' : 'w') : t; }, [p]);
@@ -67,6 +67,7 @@ function PathPuzzle({ p, last, onNext, after }: { p: TacticPuzzleData; last: boo
   const toMove = new Chess(fen).turn();
   return (
     <div className="cs-split space-y-3">
+      {top}
       {state === 'solved' ? <Banner kind="good">{clean ? 'Solved!' : 'Solved, with help. This one comes back at the end.'}</Banner>
         : state === 'shown' ? <Banner kind="bad">Here's the answer. This one comes back at the end.</Banner>
         : flash ? <Banner kind={flash.kind}>{flash.text}</Banner>
@@ -91,12 +92,13 @@ function PathPuzzle({ p, last, onNext, after }: { p: TacticPuzzleData; last: boo
 }
 
 /** A fixed set of puzzles; one missed (or solved with help) comes back at the end. */
-export function PuzzleSet({ puzzles, onDone, onResult, onSolved, startSolved = [], after }: {
+export function PuzzleSet({ puzzles, onDone, onResult, onSolved, startSolved = [], after, top }: {
   puzzles: TacticPuzzleData[]; onDone: () => void;
   /** Each puzzle the first time it's finished: solved cleanly or not. */ onResult?: (p: TacticPuzzleData, clean: boolean) => void;
   /** A puzzle cleared from the set (so a page can remember progress). */ onSolved?: (p: TacticPuzzleData) => void;
   /** Ids already cleared earlier (coming back to the page). */ startSolved?: number[];
   /** Shown under the Next button once a puzzle is finished. */ after?: (p: TacticPuzzleData) => React.ReactNode;
+  /** Shown above each puzzle (e.g. which game it came from). */ top?: (p: TacticPuzzleData) => React.ReactNode;
 }) {
   const reported = useRef(new Set<number>(startSolved));
   const [queue, setQueue] = useState(() => puzzles.filter((x) => !startSolved.includes(x.id)));
@@ -110,7 +112,7 @@ export function PuzzleSet({ puzzles, onDone, onResult, onSolved, startSolved = [
         <div className="flex flex-1 gap-1.5">{puzzles.map((x, i) => <span key={x.id} className="h-2 flex-1 rounded-full" style={{ background: i < solved ? GREEN : 'rgba(255,255,255,.1)' }} />)}</div>
         <span className="text-[12.5px] font-extrabold">{solved}/{puzzles.length}</span>
       </div>
-      <PathPuzzle key={`${p.id}-${round}`} p={p} last={queue.length === 1} after={after?.(p)}
+      <PathPuzzle key={`${p.id}-${round}`} p={p} last={queue.length === 1} after={after?.(p)} top={top?.(p)}
         onNext={(clean) => {
           if (!reported.current.has(p.id)) { reported.current.add(p.id); onResult?.(p, clean); }
           setRound((r) => r + 1);

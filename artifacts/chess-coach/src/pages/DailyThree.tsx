@@ -31,6 +31,8 @@ function placementAt(p: DP): string {
   catch { return p.fen.split(' ')[0]; }
 }
 
+const reviewHref = (p: DP) => `/games/${p.gameId}?review=1&at=${encodeURIComponent(placementAt(p))}`;
+
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 export default function DailyThreePage() {
@@ -111,6 +113,21 @@ export default function DailyThreePage() {
                 <button onClick={() => { void push.subscribe(); }} disabled={push.loading} className="mt-2.5 flex items-center gap-1.5 rounded-[12px] px-3.5 py-2.5 text-[13.5px] font-extrabold text-white disabled:opacity-60" style={{ background: 'linear-gradient(180deg,#8FC25A,#81B64C)' }}><Bell size={15} /> Turn on reminders</button>
               </div>
             )}
+            {data.puzzles.some((p) => p.fromYourGame && p.gameId) && (
+              <div className="rounded-[16px] p-4" style={{ background: CARD, border: `1px solid ${BORDER}` }}>
+                <p className="text-[14.5px] font-extrabold">The games these came from</p>
+                <p className="mt-0.5 text-[12.5px]" style={{ color: MUTED }}>Each opens the review at the move where the puzzle came from.</p>
+                <div className="mt-2.5 grid gap-2">
+                  {data.puzzles.filter((p) => p.fromYourGame && p.gameId).map((p, i) => (
+                    <Link key={p.id} href={reviewHref(p)} className="flex items-center gap-3 rounded-[12px] px-3 py-2.5" style={{ background: CARD2 }}>
+                      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[9px] text-[13px] font-black" style={{ background: '#2A3436', color: GREEN }}>{i + 1}</span>
+                      <span className="min-w-0 flex-1 truncate text-[14px] font-extrabold">{p.opponent ? `Your game vs ${p.opponent}` : 'Your game'}</span>
+                      <ChevronRight size={17} style={{ color: GREEN }} />
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="grid gap-2">
               <Link href="/play" className="flex items-center justify-between rounded-[14px] px-4 py-3.5 text-[14.5px] font-extrabold" style={{ background: CARD, border: `1px solid ${BORDER}` }}>Play a game <ChevronRight size={18} style={{ color: GREEN }} /></Link>
               <Link href="/games" className="flex items-center justify-between rounded-[14px] px-4 py-3.5 text-[14.5px] font-extrabold" style={{ background: CARD, border: `1px solid ${BORDER}` }}>Your reviewed games <ChevronRight size={18} style={{ color: GREEN }} /></Link>
@@ -124,12 +141,17 @@ export default function DailyThreePage() {
               <p className="mb-3 text-[13px] leading-snug" style={{ color: MUTED }}>Each one is a position from your own game where there was a better move. Find it.</p>
             )}
             <PuzzleSet puzzles={data.puzzles} onResult={onResult} onDone={() => { void onDone(); }} startSolved={startSolved.current}
+              top={(p) => {
+                const dp = p as DP;
+                if (!dp.fromYourGame || !dp.gameId) return null;
+                return <p className="mb-2 truncate text-[12.5px] font-bold" style={{ color: MUTED }}>From your game{dp.opponent ? ` vs ${dp.opponent}` : ''} · the review link shows once you've solved it</p>;
+              }}
               onSolved={(p) => { const pr = readProgress(today()); if (!pr.done.includes(p.id)) saveProgress(today(), { ...pr, done: [...pr.done, p.id] }); }}
               after={(p) => {
                 const dp = p as DP;
                 if (!dp.fromYourGame || !dp.gameId) return null;
                 return (
-                  <Link href={`/games/${dp.gameId}?review=1&at=${encodeURIComponent(placementAt(dp))}`} className="flex items-center gap-3 rounded-[14px] px-4 py-3" style={{ background: CARD, border: `1px solid ${BORDER}` }}>
+                  <Link href={reviewHref(dp)} className="flex items-center gap-3 rounded-[14px] px-4 py-3" style={{ background: CARD, border: `1px solid ${BORDER}` }}>
                     <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px]" style={{ background: CARD2, color: GREEN }}><Search size={17} /></span>
                     <span className="min-w-0 flex-1">
                       <b className="block text-[14.5px] font-extrabold">See this moment in your game</b>
