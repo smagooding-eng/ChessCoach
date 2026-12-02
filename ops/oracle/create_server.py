@@ -49,9 +49,10 @@ def ssh_public_key():
     return k.public_key().public_bytes(serialization.Encoding.OpenSSH, serialization.PublicFormat.OpenSSH).decode() + " chessscout-oracle"
 
 
-def existing(compute, tenancy):
+def existing(compute, tenancy, name=None):
+    name = name or NAME
     for i in oci.pagination.list_call_get_all_results(compute.list_instances, tenancy).data:
-        if i.display_name.lower() == NAME.lower() and i.lifecycle_state not in ("TERMINATED", "TERMINATING"):
+        if i.display_name.lower() == name.lower() and i.lifecycle_state not in ("TERMINATED", "TERMINATING"):
             return i
     return None
 
@@ -121,15 +122,27 @@ def main():
         if ip:
             print(ip)
         return
-    if inst:
+    launch_name = NAME
+    if inst and inst.shape == MICRO:
+        # Running on the small server: keep looking for the big free ARM one, under its own name,
+        # so the live site isn't touched. Moving over to it is a separate step.
+        launch_name = NAME + "-ARM"
+        arm = existing(compute, tenancy, launch_name)
+        if arm:
+            print(f"The ARM server already exists ({arm.lifecycle_state}). Nothing to do.")
+            return
+        print("Live on the small server; looking for the big ARM server.")
+    elif inst:
         print(f"The server already exists ({inst.lifecycle_state}). Nothing to do.")
         return
     subnet = network(cfg, tenancy)
     image = ubuntu_image(compute, tenancy)
-    try:
-        micro_image = ubuntu_image(compute, tenancy, MICRO)
-    except SystemExit:
-        micro_image = None
+    micro_image = None
+    if launch_name == NAME:
+        try:
+            micro_image = ubuntu_image(compute, tenancy, MICRO)
+        except SystemExit:
+            micro_image = None
     ads = [a.name for a in oci.identity.IdentityClient(cfg).list_availability_domains(tenancy).data]
     key = ssh_public_key()
     # "create 340": keep trying for up to 340 minutes, a round a minute (GitHub's schedule is unreliable)
@@ -138,7 +151,7 @@ def main():
     rounds = 0
     while True:
         rounds += 1
-        if try_once(compute, tenancy, subnet, image, ads, key, quiet=rounds > 1, micro_image=micro_image):
+        if try_once(compute, tenancy, subnet, image, ads, key, quiet=rounds > 1, micro_image=micro_image, name=launch_name):
             return
         if time.time() + 70 > end:
             print(f"Oracle had no room in {rounds} round(s); the next run tries again.")
@@ -149,7 +162,7 @@ def main():
 MICRO = "VM.Standard.E2.1.Micro"   # Always Free AMD, 1 GB: usually has room when the ARM servers don't
 
 
-def try_once(compute, tenancy, subnet, image, ads, key, quiet=False, micro_image=None):
+def try_once(compute, tenancy, subnet, image, ads, key, quiet=False, micro_image=None, name=NAME):
     if micro_image and try_micro(compute, tenancy, subnet, micro_image, ads, key, quiet):
         return True
     for ocpus, mem in ((2, 12), (1, 6)):
@@ -157,7 +170,7 @@ def try_once(compute, tenancy, subnet, image, ads, key, quiet=False, micro_image
             label = f"{ocpus} OCPU / {mem} GB in AD-{ad.split('-')[-1]}"
             try:
                 compute.launch_instance(oci.core.models.LaunchInstanceDetails(
-                    compartment_id=tenancy, availability_domain=ad, display_name=NAME,
+                    compartment_id=tenancy, availability_domain=ad, display_name=name,
                     shape="VM.Standard.A1.Flex",
                     shape_config=oci.core.models.LaunchInstanceShapeConfigDetails(ocpus=ocpus, memory_in_gbs=mem),
                     source_details=oci.core.models.InstanceSourceViaImageDetails(image_id=image, boot_volume_size_in_gbs=100),
