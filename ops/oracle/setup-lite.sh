@@ -46,15 +46,6 @@ if ! command -v caddy >/dev/null; then
   curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' > /etc/apt/sources.list.d/caddy-stable.list
   apt-get update -y && apt-get install -y caddy
 fi
-cat > /etc/caddy/Caddyfile <<CADDY
-$API_DOMAIN {
-  encode zstd gzip
-  reverse_proxy 127.0.0.1:$PROD_PORT {
-    health_uri /api/healthz
-    lb_try_duration 20s
-  }
-}
-CADDY
-systemctl reload caddy || systemctl restart caddy
+bash ./caddy-lite.sh
 mkdir -p /opt/chessscout && chown ubuntu:ubuntu /opt/chessscout
 echo "Setup done."
