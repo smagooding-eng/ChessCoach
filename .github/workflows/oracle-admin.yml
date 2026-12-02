@@ -15,7 +15,7 @@ on:
         description: Step to run
         required: true
         type: choice
-        options: [check-render, ip, diag, stripe-secret, check, setup-lite, settings-lite, deploy-lite, setup, settings, alerts, deploy-preview, deploy-prod, practice-migrate, refresh-preview, status]
+        options: [check-render, ip, diag, logs, stripe-secret, check, setup-lite, settings-lite, deploy-lite, setup, settings, alerts, deploy-preview, deploy-prod, practice-migrate, refresh-preview, status]
 concurrency: { group: oracle-admin, cancel-in-progress: false }
 jobs:
   run:
@@ -84,6 +84,7 @@ jobs:
             ip) echo "Server IP (for the Cloudflare A record): $(echo "$HOST" | sed 's/\./ . /g')";;
             diag) $SSH "sudo systemctl restart caddy; sleep 25; echo -n 'local health: '; curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/api/healthz; docker ps --format '{{.Names}} {{.Status}}'; systemctl is-active caddy; sudo journalctl -u caddy --since '-30 min' --no-pager | grep -iE 'certificate obtained|challenge failed' | tail -3 | cut -c1-260; sudo iptables -L INPUT -n | grep -E 'dpt:(80|443)'; free -m | head -2"
                    echo -n "From GitHub: "; curl -s -o /dev/null -w '%{http_code}\n' -m 20 https://api.chessscout.net/api/healthz; getent hosts api.chessscout.net | awk '{print "DNS -> " ($1=="'"$HOST"'" ? "this server" : "somewhere else")}';;
+            logs) $SSH "uptime; echo; docker stats --no-stream --format '{{.Name}} cpu={{.CPUPerc}} mem={{.MemUsage}}'; echo; echo '== caddy (last 3h)'; sudo journalctl -u caddy --since '-3 hours' --no-pager | grep -iE 'error|timeout|dial' | tail -8 | cut -c1-220; echo; echo '== app errors (last 3h)'; docker logs --since 3h chessscout-prod 2>&1 | grep -iE 'error|fatal|heap|killed|timeout|ECONN|unhandled' | grep -v healthz | tail -25 | sed -E 's#postgres(ql)?://[^ ]+#postgres://***#g' | cut -c1-260; echo; echo '== kernel OOM'; sudo dmesg -T 2>/dev/null | grep -i -E 'out of memory|killed process' | tail -3";;
             stripe-secret)
               [ -n "$WHSEC" ] || { echo "::error::Add the STRIPE_WEBHOOK_SECRET secret first."; exit 1; }
               printf '%s\n' "$WHSEC" | $SSH 'read -r W; F=/opt/chessscout/prod.env; sed -i "/^STRIPE_WEBHOOK_SECRET=/d" $F; echo "STRIPE_WEBHOOK_SECRET=$W" >> $F
