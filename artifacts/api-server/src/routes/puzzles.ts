@@ -4,6 +4,27 @@ import { eq, count, desc, sql, and, gte, inArray } from "drizzle-orm";
 import { requireAuth, requirePremium } from "../middlewares/authMiddleware";
 import { Chess } from "chess.js";
 import { withSetupMove, markSetupFixed, fromLichessApi } from "../lib/puzzleSetup";
+import { analyzePuzzle } from "../lib/chessMotifs";
+
+/** A review stores the better move and the engine's line in SAN ("Qxf7+", sometimes with
+ *  " — why" after it). Puzzles need UCI, and the shortest part of the line (ending on the
+ *  member's move) that actually wins: mate, or at least two pawns of material. */
+function solutionFromReview(fen: string, m: { betterMove?: string; bestLineSan?: unknown }): string[] | null {
+  const line = Array.isArray(m.bestLineSan) && m.bestLineSan.length ? (m.bestLineSan as unknown[]).map(String) : [];
+  const first = String(m.betterMove ?? "").split(/\s+—\s+|\s+-\s+/)[0].trim();
+  const sans = (line.length ? line : first ? [first] : []).slice(0, 7);
+  let c: Chess;
+  try { c = new Chess(fen); } catch { return null; }
+  const uci: string[] = [];
+  for (const san of sans) {
+    try { const mv = c.move(san); uci.push(`${mv.from}${mv.to}${mv.promotion ?? ""}`); } catch { break; }
+  }
+  for (let n = 1; n <= uci.length; n += 2) {
+    const a = analyzePuzzle(fen, uci.slice(0, n));
+    if (a.legal && (a.mateIn !== null || a.materialGain >= 2)) return uci.slice(0, n);
+  }
+  return null;
+}
 
 const router: IRouter = Router();
 
@@ -728,6 +749,7 @@ router.post("/puzzles/generate-from-games", requireAuth, async (req: Request, re
       .limit(20);
 
     let generated = 0;
+    const MAX_NEW = 12; // per call: keeps it quick on a small server; the next visit makes more
 
     const newCases: { themes: string[]; gameId: number }[] = [];
 
@@ -741,6 +763,7 @@ router.post("/puzzles/generate-from-games", requireAuth, async (req: Request, re
     interface ReviewData { moves?: ReviewMove[] }
 
     for (const game of reviewedGames) {
+      if (generated >= MAX_NEW) break;
       const rd = game.reviewData as ReviewData | ReviewMove[] | null;
       const moves: ReviewMove[] | undefined = Array.isArray(rd) ? rd : rd?.moves;
       if (!moves || moves.length === 0) continue;
@@ -748,56 +771,36 @@ router.post("/puzzles/generate-from-games", requireAuth, async (req: Request, re
       const playerColor = game.whiteUsername?.toLowerCase() === primaryUsername.toLowerCase() ? "white" : "black";
       const colorChar = playerColor === "white" ? "w" : "b";
 
-      type FullMove = ReviewMove & { betterMove: string; fen: string };
+      type FullMove = ReviewMove & { betterMove: string; fen: string; bestLineSan?: unknown };
       const candidateMoves: FullMove[] = moves.filter((m): m is FullMove =>
         (m.color === colorChar || m.color === playerColor) &&
-        ["blunder", "mistake"].includes(m.classification ?? "") &&
+        ["blunder", "mistake", "missed_win"].includes(m.classification ?? "") &&
         typeof m.betterMove === "string" && m.betterMove.length > 0 &&
         typeof m.fen === "string" && m.fen.length > 0,
       );
 
-      const { verifyWithRetry } = await import("../lib/puzzleVerifier");
-      for (let mi = 0; mi < candidateMoves.length; mi++) {
-        const move = candidateMoves[mi];
-
-        const existingPuzzle = await db
-          .select({ id: puzzlesTable.id })
-          .from(puzzlesTable)
-          .where(and(
-            eq(puzzlesTable.gameId, game.id),
-            eq(puzzlesTable.fen, move.fen),
-          ))
-          .limit(1);
-
+      const { verifyPuzzle } = await import("../lib/puzzleVerifier");
+      for (const move of candidateMoves) {
+        if (generated >= MAX_NEW) break;
+        const solution = solutionFromReview(move.fen, move);
+        if (!solution) continue;
+        // Stored like every other puzzle: from just before the opponent's move that set it up.
+        const shaped = withSetupMove(game.pgn, move.fen, solution.join(" "));
+        if (!shaped) continue;
+        const existingPuzzle = await db.select({ id: puzzlesTable.id }).from(puzzlesTable)
+          .where(and(eq(puzzlesTable.gameId, game.id), sql`${puzzlesTable.fen} IN (${shaped.fen}, ${move.fen})`)).limit(1);
         if (existingPuzzle.length > 0) continue;
 
-        // Retry-with-feedback: if first candidate move fails, try later
-        // alternative moves from the same game as the puzzle source.
-        type Candidate = { fen: string; solutionUci: string[]; _src: ReviewMove };
-        const result = await verifyWithRetry<Candidate>(async (attempt) => {
-          const candidate = attempt === 0 ? move : candidateMoves[mi + attempt];
-          if (!candidate || !candidate.betterMove || !candidate.fen) return null;
-          return {
-            fen: candidate.fen,
-            solutionUci: String(candidate.betterMove).trim().split(/\s+/),
-            _src: candidate,
-          };
-        }, { attempts: 3, claims: { themes: [move.classification ?? "blunder"] } });
-
-        if (!result) {
-          req.log.debug({ gameId: game.id, fen: move.fen }, "All retries exhausted for game-puzzle candidate");
+        const verdict = await verifyPuzzle(move.fen, solution, { claims: { themes: [move.classification ?? "blunder"] } });
+        if (!verdict.ok) {
+          req.log.debug({ gameId: game.id, reasons: verdict.reasons }, "game-puzzle candidate rejected");
           continue;
         }
-
-        const verdict = result.verdict;
-        const src: ReviewMove = result.candidate._src ?? move;
+        const src: ReviewMove = move;
         const detected = verdict.detectedThemes.slice();
         const claimed = src.classification === "blunder" ? ["blunder"] : ["mistake"];
         const themesCsv = Array.from(new Set([...claimed, ...detected, "tactical"])).join(",");
 
-        // Stored like every other puzzle: from just before the opponent's move that set it up.
-        const shaped = withSetupMove(game.pgn, result.candidate.fen, result.candidate.solutionUci.join(" "));
-        if (!shaped) continue;
         const [ins] = await db.insert(puzzlesTable).values({
           fen: shaped.fen,
           moves: shaped.moves,
