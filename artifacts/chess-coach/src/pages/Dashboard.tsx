@@ -99,7 +99,7 @@ export function Dashboard() {
     <div className="space-y-4 md:space-y-5">
       <EmailVerifyBanner />
       <MaintenanceBanner />
-      <NotifyPrompt id="home" reason="Get a heads-up when your games are reviewed, a friend challenges you, or it's your move in a daily game." />
+      <NotifyPrompt id="home" reason="Your 3 puzzles a day come from the mistakes in your own games. Turn on notifications for one reminder a day, plus a heads-up when a game of yours is reviewed." />
       <ChallengeInbox />
       <ActiveGamesCard />
       <PlayAppCard />
