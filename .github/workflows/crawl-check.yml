@@ -12,7 +12,7 @@ jobs:
           echo "== sitemap"; curl -s https://chessscout.net/sitemap.xml | grep -c "<loc>" | sed 's/^/urls in sitemap.xml: /'
           for ua in "Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)" "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot" "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; ChatGPT-User/1.0; +https://openai.com/bot" "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.2; +https://openai.com/gptbot" "Mozilla/5.0 (compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)" "Mozilla/5.0 (compatible; Claude-SearchBot/1.0; +https://www.anthropic.com)"; do
             n=$(echo "$ua" | grep -oE "bingbot|OAI-SearchBot|ChatGPT-User|GPTBot|PerplexityBot|Claude-SearchBot")
-            for p in / /learn /pricing; do
+            for p in / /pricing /best-free-chess-game-review /review-chess-com-games-free /analyze-lichess-games /how-to-stop-blundering /vs/aimchess /chess-openings; do
               r=$(curl -s -o /tmp/b -w "%{http_code} %{size_download}" -A "$ua" "https://chessscout.net$p")
               t=$(grep -o "<title>[^<]*" /tmp/b | head -1 | cut -c8-70)
               echo "$n $p -> $r bytes · ${t:-no title}"
