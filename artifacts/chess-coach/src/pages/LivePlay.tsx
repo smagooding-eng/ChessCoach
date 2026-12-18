@@ -415,7 +415,7 @@ export function LivePlay({ initialTab }: { initialTab?: OnlineTab } = {}) {
 
           {/* Casual | Ranked, for every clock below */}
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[12px]" style={{ color: PT.muted }}>{mode === 'casual' ? 'Casual: no rating change' : 'Ranked: your rating for that clock moves'}</p>
+            <p className="text-[12px]" style={{ color: PT.muted }}>{mode === 'casual' ? 'Casual: games against members still move your Scout rating; bot games don\'t' : 'Ranked: your rating for that clock moves'}</p>
             <div className="inline-flex shrink-0 rounded-[12px] p-1" style={{ background: 'rgba(0,0,0,0.3)', border: `1px solid ${PT.border}` }}>
               {(['casual', 'ranked'] as LiveMode[]).map(m => (
                 <button key={m} onClick={() => setMode(m)} aria-pressed={mode === m}

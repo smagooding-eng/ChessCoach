@@ -363,42 +363,37 @@ export async function saveUserRating(userId: string, tc: TimeControlId | string,
 
 export async function seedRatingFromImports(userId: string, tc: TimeControlId | string): Promise<{ rating: number; rd: number; vol: number; gamesPlayed: number }> {
   const existing = await loadUserRating(userId, tc);
-  if (existing.gamesPlayed > 0 || existing.rating !== DEFAULT_RATING.rating) return existing;
+  // Once a member has played a rated game here, their ChessScout rating is their own.
+  if (existing.gamesPlayed > 0) return existing;
+  // Until then it starts from the average of their current Chess.com and Lichess ratings
+  // (each platform's most recent game), refreshed every time so it follows new imports.
   try {
-    interface ImportRow { username: string; white_username: string; black_username: string; white_rating: number | string; black_rating: number | string }
-    // Pull from BOTH linked platform usernames so we can average across them.
+    interface Row { rating: number | string | null }
     const res = await db.execute(sql`
-      SELECT username, white_username, black_username, white_rating, black_rating
-      FROM games
-      WHERE username IN (
-        SELECT LOWER(chesscom_username) FROM users WHERE id = ${userId} AND chesscom_username IS NOT NULL
-        UNION
+      WITH me AS (
+        SELECT LOWER(chesscom_username) AS u FROM users WHERE id = ${userId} AND chesscom_username IS NOT NULL
+        UNION ALL
         SELECT LOWER(lichess_username) FROM users WHERE id = ${userId} AND lichess_username IS NOT NULL
       )
-      LIMIT 100
+      SELECT (SELECT CASE WHEN LOWER(g.white_username) = me.u THEN g.white_rating ELSE g.black_rating END
+                FROM games g
+               WHERE g.username = me.u AND g.platform <> 'chessscout'
+                 AND (CASE WHEN LOWER(g.white_username) = me.u THEN g.white_rating ELSE g.black_rating END) > 0
+               ORDER BY g.played_at DESC LIMIT 1) AS rating
+        FROM me
     `);
-    const rows = rowsOf<ImportRow>(res);
-    if (rows && rows.length > 0) {
-      const ratings: number[] = [];
-      for (const g of rows) {
-        const me = String(g.username).toLowerCase();
-        const wr = Number(g.white_rating);
-        const br = Number(g.black_rating);
-        if (String(g.white_username).toLowerCase() === me && wr > 0) ratings.push(wr);
-        else if (String(g.black_username).toLowerCase() === me && br > 0) ratings.push(br);
-      }
-      if (ratings.length > 0) {
-        const avg = Math.round(ratings.reduce((a, b) => a + b, 0) / ratings.length);
-        const seeded = Math.max(600, Math.min(2400, avg));
-        // Persist seed so matchmaking and snapshot agree
-        await saveUserRating(userId, tc, seeded, 200, DEFAULT_RATING.vol, 0);
-        return { rating: seeded, rd: 200, vol: DEFAULT_RATING.vol, gamesPlayed: 0 };
-      }
+    const ratings = rowsOf<Row>(res).map((r) => Number(r.rating)).filter((n) => n > 0);
+    if (ratings.length > 0) {
+      const avg = Math.round(ratings.reduce((a, b) => a + b, 0) / ratings.length);
+      const seeded = Math.max(400, Math.min(2800, avg));
+      if (seeded !== Math.round(existing.rating) || existing.rd !== 200) await saveUserRating(userId, tc, seeded, 200, DEFAULT_RATING.vol, 0);
+      return { rating: seeded, rd: 200, vol: DEFAULT_RATING.vol, gamesPlayed: 0 };
     }
   } catch (e) {
     logger.warn({ e }, 'seedRatingFromImports failed');
   }
-  // No imports — persist the 1200 baseline so matchmaking and rating snapshot agree.
+  if (existing.rating !== DEFAULT_RATING.rating) return existing; // e.g. seeded from the onboarding game
+  // No imports: persist the 1200 baseline so matchmaking and rating snapshot agree.
   await saveUserRating(userId, tc, 1200, 350, DEFAULT_RATING.vol, 0);
   return { rating: 1200, rd: 350, vol: DEFAULT_RATING.vol, gamesPlayed: 0 };
 }
@@ -573,8 +568,10 @@ async function persistFinishedGame(g: LiveGame) {
   const ws = g.ratingSnapshots.white;
   const bs = g.ratingSnapshots.black;
 
-  // Only RANKED games update Glicko ratings
-  if (g.mode === 'ranked') {
+  // Games between two members always count toward ChessScout ratings (Glicko-2), whatever the
+  // queue they came from; a casual tournament stays unrated. Ranked games against bots count too.
+  const twoMembers = g.white.kind === 'human' && g.black.kind === 'human' && !!ws && !!bs;
+  if (g.mode === 'ranked' || (twoMembers && !g.tournamentId)) {
     if (ws) {
       const opp = bs ? { rating: bs.rating, rd: bs.rd, vol: bs.vol } : { rating: g.black.rating, rd: 80, vol: DEFAULT_RATING.vol };
       const newW = updateRating({ rating: ws.rating, rd: ws.rd, vol: ws.vol }, opp, wScore);
