@@ -32,6 +32,7 @@ const IN_APP: Record<string, string> = {
   'chess-tournaments': '/tournaments', 'chess-game-analysis': '/games', 'scout-chess-opponent': '/opponents', pricing: '/subscription',
   'review-chess-com-games-free': '/games', 'analyze-lichess-games': '/games', 'best-free-chess-game-review': '/games', 'how-to-stop-blundering': '/daily-three',
   'find-chess-weaknesses': '/analysis', 'chess-com-review-extension': '/games', 'chess-puzzles-from-your-games': '/daily-three',
+  'learn-chess-step-by-step': '/path', 'chess-improvement-plan': '/progress',
 };
 // Pages a visitor can open without an account: the button goes straight there.
 const OPEN_TO_VISITORS = new Set(['/kids', '/beginner', '/tournaments']);

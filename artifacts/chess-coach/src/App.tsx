@@ -175,6 +175,8 @@ const ShareTargetPage = lazyRetry(() => import("@/pages/ShareTarget"));
 const VsImproveMyChessPage = lazyRetry(() => import("@/pages/VsImproveMyChess"));
 const VsFreeAnalysisPage = lazyRetry(() => import("@/pages/VsFreeAnalysis"));
 const VsChessComPage = lazyRetry(() => import("@/pages/VsChessCom"));
+const VsChessablePage = lazyRetry(() => import("@/pages/VsChessable"));
+const VsLichessInsightsPage = lazyRetry(() => import("@/pages/VsLichessInsights"));
 const Dashboard = lazyRetry(() => import("@/pages/Dashboard").then(m => ({ default: m.Dashboard })));
 // Picks between the current dashboard and the new design concept based
 // on the GLOBAL dashboard-redesign flag (admin-controlled, same value
@@ -629,7 +631,8 @@ function KidModeLock() {
 
 // Search-friendly public pages (English addresses; /xx/... for other languages).
 const SEO_PATHS = ['play-chess-online', 'chess-for-kids', 'learn-chess', 'chess-puzzles', 'chess-tournaments', 'chess-game-analysis', 'scout-chess-opponent',
-  'review-chess-com-games-free', 'analyze-lichess-games', 'best-free-chess-game-review', 'how-to-stop-blundering', 'find-chess-weaknesses', 'chess-com-review-extension', 'chess-puzzles-from-your-games'];
+  'review-chess-com-games-free', 'analyze-lichess-games', 'best-free-chess-game-review', 'how-to-stop-blundering', 'find-chess-weaknesses', 'chess-com-review-extension', 'chess-puzzles-from-your-games',
+  'learn-chess-step-by-step', 'chess-improvement-plan'];
 
 /** /es, /pt/chess-for-kids, ...: a public page in another language. */
 function LangRoutes({ lang, rest }: { lang: string; rest: string }) {
@@ -692,6 +695,8 @@ function Router() {
       <Route path="/vs/improve-my-chess" component={VsImproveMyChessPage} />
       <Route path="/vs/free-chess-analysis" component={VsFreeAnalysisPage} />
       <Route path="/vs/chess-com-game-review" component={VsChessComPage} />
+      <Route path="/vs/chessable" component={VsChessablePage} />
+      <Route path="/vs/lichess-insights" component={VsLichessInsightsPage} />
       <Route path="/welcome" component={PWelcome} />
 
       {/* Protected Routes — stable named components prevent remounting on every render */}

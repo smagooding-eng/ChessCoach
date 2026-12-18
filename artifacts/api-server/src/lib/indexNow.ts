@@ -5,6 +5,11 @@
 import { db, seoArticlesTable } from "@workspace/db";
 import { eq, sql } from "drizzle-orm";
 import { logger } from "./logger";
+import { SEO_PAGES, VS_PAGES, availableLangs, localizedPath } from "./seoPages";
+import { listOpenings, listTraps } from "./publicChessPages";
+import { TACTICS } from "../routes/sitemap";
+// Change this when the list of pages changes a lot: everything is sent again once.
+const STATE_ID = "v2-2026-12";
 
 export const INDEXNOW_KEY = process.env.INDEXNOW_KEY || "985c0c450ba0b8561853a545f751bb50";
 const HOST = "chessscout.net";
@@ -61,7 +66,16 @@ export function pingIndexNow(paths: string[]): void {
 
 /** Every public URL: static pages, published articles, player pages. */
 export async function allPublicPaths(): Promise<string[]> {
-  const paths = [...STATIC_PATHS];
+  const paths = [...STATIC_PATHS, ...VS_PAGES.map((v) => v.path), "/chess-tactics", ...TACTICS.map((t) => `/chess-tactics/${t}`)];
+  // every search page in every language it's in
+  try {
+    const langs = await availableLangs();
+    for (const p of SEO_PAGES) for (const l of langs[p.key] ?? ["en"]) paths.push(localizedPath(p, l));
+  } catch (err) { logger.warn({ err }, "[indexnow] seo pages failed"); }
+  try {
+    const [openings, traps] = await Promise.all([listOpenings(), listTraps()]);
+    paths.push(...openings.map((o) => `/chess-openings/${o.slug}`), ...traps.map((t) => `/chess-traps/${t.slug}`));
+  } catch (err) { logger.warn({ err }, "[indexnow] openings/traps failed"); }
   try {
     const articles = await db.select({ slug: seoArticlesTable.slug }).from(seoArticlesTable).where(eq(seoArticlesTable.published, true));
     paths.push(...articles.map(a => `/learn/${a.slug}`));
@@ -81,13 +95,13 @@ export async function allPublicPaths(): Promise<string[]> {
 export async function weeklyFullSubmission(): Promise<void> {
   try {
     await db.execute(sql`CREATE TABLE IF NOT EXISTS indexnow_state (id VARCHAR PRIMARY KEY, last_full_at TIMESTAMPTZ, last_count INTEGER)`);
-    const r: any = await db.execute(sql`SELECT last_full_at FROM indexnow_state WHERE id = 'main'`);
+    const r: any = await db.execute(sql`SELECT last_full_at FROM indexnow_state WHERE id = ${STATE_ID}`);
     const rows: { last_full_at: string | null }[] = Array.isArray(r) ? r : r?.rows ?? [];
     const last = rows[0]?.last_full_at ? new Date(rows[0].last_full_at).getTime() : 0;
     if (Date.now() - last < 7 * 86_400_000) return;
     const result = await submitToIndexNow(await allPublicPaths());
     if (result.submitted) {
-      await db.execute(sql`INSERT INTO indexnow_state (id, last_full_at, last_count) VALUES ('main', now(), ${result.submitted})
+      await db.execute(sql`INSERT INTO indexnow_state (id, last_full_at, last_count) VALUES (${STATE_ID}, now(), ${result.submitted})
         ON CONFLICT (id) DO UPDATE SET last_full_at = now(), last_count = ${result.submitted}`);
     }
   } catch (err) {

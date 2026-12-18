@@ -55,6 +55,7 @@ export interface SeoPage {
 
 const SIGNUP = "/setup?signup=1";
 
+// A new key here must also be added to SEO_KEYS in cloudflare/worker.ts, or crawlers get the home page.
 export const SEO_PAGES: SeoPage[] = [
   {
     key: "home", path: "/", translate: true, image: "og-default.jpg",
@@ -371,6 +372,48 @@ export const SEO_PAGES: SeoPage[] = [
   },
   // English-only pages (their own app pages already exist).
   {
+    key: "learn-chess-step-by-step", path: "/learn-chess-step-by-step", translate: true, image: "og-learn.jpg",
+    title: "Learn Chess Step by Step: a Free 10-Level Path | ChessScout.net",
+    description: "A free chess learning path with 10 levels, Pawn to Emerald King. Each level: a tactic lesson, puzzles, an opening for White and Black, a trap, and a bot to beat.",
+    h1: "Learn chess step by step, one level at a time",
+    intro: "Most players improve in bursts and then stall, because nobody tells them what to learn next. ChessScout.net's Learn Path does: ten levels, from Pawn to Emerald King, each a short checklist you can finish in a few sittings. It's free.",
+    sections: [
+      { h: "What's in each level", p: "A short lesson on one tactic (forks, pins, skewers and so on), practice puzzles on that tactic, more puzzles at your level, an opening to play as White and one as Black, a classic trap to learn, and then a test: beat that level's practice bot. After the game you review your biggest moments from it, and you can review one of your own recent games too." },
+      { h: "Ten levels, Pawn to Emerald King", p: "Level 1 is the Pawn, then Knight, Bishop, Rook, Queen and King, then Bronze, Silver, Gold and Emerald King. The bots run from about 400 at the start to about 3000 at the top, so the path grows with you from beginner to strong club player." },
+      { h: "Why a path works", p: "Every level mixes the three things that make players better: tactics (where most games are decided), a small opening repertoire you actually understand, and playing a real game and looking back at it. Finishing a level earns a badge, so you can see how far you've come." },
+      { h: "Built around your own games", p: "Link your Chess.com or Lichess username and the path uses your own games too: reviewing them, and turning your missed chances into puzzles (Today's 3).", links: [{ label: "Puzzles from your games", href: "@chess-puzzles-from-your-games" }] },
+    ],
+    faq: [
+      { q: "Is the Learn Path free?", a: "Yes. Every level is on the free plan." },
+      { q: "I'm a complete beginner. Is this for me?", a: "If you know how the pieces move, start at Level 1. If you don't yet, start with the Beginner Path or Chess for Kids, which teach the rules first." },
+      { q: "Do I have to play on ChessScout.net?", a: "The level tests are games against practice bots here. Your other games can stay on Chess.com or Lichess; link your username and they're reviewed too." },
+      { q: "How long does a level take?", a: "Most people finish a level in a few short sessions. There's no timer: do a step a day if that suits you." },
+    ],
+    cta: { label: "Start the Learn Path free", href: SIGNUP },
+    related: ["learn-chess", "chess-puzzles", "chess-improvement-plan", "how-to-stop-blundering"],
+  },
+  {
+    key: "chess-improvement-plan", path: "/chess-improvement-plan", translate: true, image: "og-default.jpg",
+    title: "A Free Chess Improvement Plan From Your Own Games | ChessScout.net",
+    description: "See your chess skills mapped from your own games, get a weekly report card, and three puzzles a day from your mistakes. Free with your Chess.com or Lichess games.",
+    h1: "A chess improvement plan built from your own games",
+    intro: "Generic advice (study endgames, learn openings) doesn't tell you what YOU should work on. ChessScout.net reads your own games and shows you which parts of your game are strong, which are holding you back, and something small to do about it each day.",
+    sections: [
+      { h: "Skill Map: where you're strong and where you're not", p: "From your reviewed games, the Skill Map scores your openings, tactics, endgames and more, and shows how they've changed since you started, so you can see whether what you're practising is working." },
+      { h: "A weekly report card", p: "Each week: what you played, how accurately, what improved and what to try next. Short enough to read in a minute." },
+      { h: "Today's 3: puzzles from your own mistakes", p: "Every day, three positions from your own games where you missed something. Solve them and the pattern starts to stick, and each one links back to the game it came from.", links: [{ label: "Puzzles from your games", href: "@chess-puzzles-from-your-games" }] },
+      { h: "A path for what to learn next", p: "The Learn Path gives you a step-by-step plan alongside: ten levels of tactics, openings, traps and bot games.", links: [{ label: "Learn chess step by step", href: "@learn-chess-step-by-step" }] },
+      { h: "Works with Chess.com and Lichess", p: "Link your username and your games are imported and reviewed with Stockfish, free, including the ones you play after you sign up. Keep playing wherever you play now." },
+    ],
+    faq: [
+      { q: "Is this free?", a: "Yes: the Skill Map, the weekly report card, Today's 3 and the Learn Path are all on the free plan. Pro ($5 a month) adds an AI coach that explains every move in plain English." },
+      { q: "How many games do I need?", a: "A few reviewed games are enough to start; the more games, the clearer your Skill Map gets." },
+      { q: "Is it better than Lichess Insights?", a: "Different. Lichess Insights is excellent, free, and very flexible for charting your Lichess games. ChessScout.net works with Chess.com games too and turns what it finds into daily puzzles and a plan." },
+    ],
+    cta: { label: "Build my plan free", href: SIGNUP },
+    related: ["find-chess-weaknesses", "chess-puzzles-from-your-games", "learn-chess-step-by-step", "best-free-chess-game-review"],
+  },
+  {
     key: "pricing", path: "/pricing", translate: false, image: "og-pricing.jpg",
     title: "Pricing — ChessScout.net",
     description: "ChessScout.net pricing: a free plan and a $5/month Pro plan. See exactly what's included in each.",
@@ -467,6 +510,36 @@ export const VS_PAGES: { path: string; title: string; description: string; compe
       { feature: "Cost", us: "Free tier, $5/mo for full access", them: "Free (Lichess) / free with daily limit (Chess.com)" },
     ],
     note: "If you only ever play one important game and want it reviewed, Chess.com or Lichess's free tools genuinely do that well — there's no need to pay for a single-game review. ChessScout.net exists for a different question: not 'what happened in this game' but 'what do I keep doing wrong across all my games.' That's the gap free single-game review doesn't fill.",
+  },
+  {
+    path: "/vs/chessable", competitor: "Chessable", title: "ChessScout.net vs Chessable — Honest Comparison",
+    description: "Chessable is a chess course library with spaced-repetition drills. ChessScout.net reviews your own games and builds practice from them. How they compare.",
+    intro: "Chessable is a large library of chess courses written by strong players, drilled with spaced repetition (MoveTrainer). ChessScout.net starts from the other end: your own games. They do different jobs, so here's an honest comparison.",
+    rows: [
+      { feature: "Courses written by titled players", us: "No", them: "Yes, a big library" },
+      { feature: "Spaced-repetition drills", us: "No (Opening Trainer: play the line)", them: "Yes (MoveTrainer)" },
+      { feature: "Reviews your own Chess.com and Lichess games", us: "Yes, free", them: "No" },
+      { feature: "Puzzles from your own mistakes", us: "Yes (Today's 3)", them: "No" },
+      { feature: "Step-by-step learning path", us: "Yes, 10 levels, free", them: "Through the courses you choose" },
+      { feature: "Play games and tournaments", us: "Yes", them: "No" },
+      { feature: "Price", us: "Free plan; Pro $5/mo", them: "Free courses, paid courses, optional Pro plan" },
+    ],
+    note: "If you want to learn a full opening repertoire or a classic book from a grandmaster, Chessable is excellent and ChessScout.net doesn't try to replace it. If you want to know what's going wrong in your own games and practise exactly that, that's what ChessScout.net is for. Plenty of players use both.",
+  },
+  {
+    path: "/vs/lichess-insights", competitor: "Lichess Insights", title: "ChessScout.net vs Lichess Insights — Honest Comparison",
+    description: "Lichess Insights charts your Lichess games for free. ChessScout.net works with Chess.com games too and turns your mistakes into daily practice. How they compare.",
+    intro: "Lichess Insights is a free, powerful tool for charting your own Lichess games: accuracy by opening, by game phase, by piece and more. ChessScout.net covers similar ground differently. An honest look at both.",
+    rows: [
+      { feature: "Price", us: "Free plan; Pro $5/mo", them: "Free" },
+      { feature: "Lichess games", us: "Yes", them: "Yes" },
+      { feature: "Chess.com games", us: "Yes", them: "No" },
+      { feature: "Flexible custom charts of your stats", us: "No (Skill Map and weekly report card)", them: "Yes, very flexible" },
+      { feature: "Daily puzzles from your own mistakes", us: "Yes (Today's 3)", them: "No (Learn from your mistakes, one game at a time)" },
+      { feature: "Plain-English coach on every move", us: "Pro", them: "No" },
+      { feature: "Opponent scouting", us: "Yes", them: "No" },
+    ],
+    note: "If you only play on Lichess and enjoy digging into charts, Lichess Insights is superb and free: use it. ChessScout.net suits you if you also play on Chess.com, or want the findings turned into something to do each day: puzzles from your games, a weekly report card and a learning path.",
   },
 ];
 

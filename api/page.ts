@@ -160,6 +160,16 @@ interface SeoData {
   sections: { h: string; p: string; links?: SeoLink[] }[]; faq: { q: string; a: string }[]; cta: SeoLink; table?: { head: string[]; rows: string[][] };
   alternates: { lang: string; path: string }[]; related: SeoLink[];
 }
+// Plain facts about the site, in the form search engines and AI assistants read (schema.org).
+const APP_LD = {
+  '@type': 'WebApplication', name: 'ChessScout.net', url: SITE, applicationCategory: 'GameApplication', operatingSystem: 'Web browser, Android',
+  description: 'Play chess online and get better: free Stockfish review of every game (including Chess.com and Lichess games), puzzles from your own mistakes, a 10-level Learn Path, practice bots, live games and tournaments.',
+  offers: [
+    { '@type': 'Offer', name: 'Free', price: '0', priceCurrency: 'USD' },
+    { '@type': 'Offer', name: 'Pro', price: '5', priceCurrency: 'USD', description: 'Per month. AI coach on every move, personalized courses, AI scouting reports.' },
+  ],
+  sameAs: ['https://play.google.com/store/apps/details?id=net.chessscout.app', 'https://www.instagram.com/chessscout.net3/', 'https://www.tiktok.com/@chessscout.net3'],
+};
 const link = (l: SeoLink) => `<a href="${esc(l.href)}">${esc(l.label)}</a>`;
 
 async function seoPage(key: string, lang: string): Promise<Page | null> {
@@ -181,7 +191,8 @@ ${p.faq.length ? `${p.faq.map((f) => `<h3>${esc(f.q)}</h3>\n<p>${esc(f.a)}</p>`)
 ${p.related.length ? `<nav><p>${p.related.map(link).join(' · ')}</p></nav>` : ''}
 ${others.length ? `<nav><p>${others.map((a) => `<a href="${esc(a.path)}" hreflang="${esc(a.lang)}">${esc(LANG_NAMES[a.lang] ?? a.lang)}</a>`).join(' · ')}</p></nav>` : ''}
 </main>`;
-  const jsonLd = p.faq.length ? { '@context': 'https://schema.org', '@type': 'FAQPage', inLanguage: p.lang, mainEntity: p.faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) } : undefined;
+  const jsonLd = { '@context': 'https://schema.org', '@graph': [APP_LD,
+    ...(p.faq.length ? [{ '@type': 'FAQPage', inLanguage: p.lang, mainEntity: p.faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) }] : [])] };
   return { title: p.title, description: p.description, path: p.path, body, image: p.image, lang: p.lang, alternates: p.alternates, jsonLd };
 }
 
@@ -201,7 +212,7 @@ ${v.rows.map((r) => `<tr><td>${esc(r.feature)}</td><td>${esc(r.us)}</td><td>${es
 <p>${esc(v.note)}</p>
 <p><a href="/setup?signup=1">Try ChessScout.net free</a> · <a href="/pricing">Pricing</a></p>
 </main>`;
-  return { title: v.title, description: v.description, path: v.path, body, image: 'og-pricing.jpg' };
+  return { title: v.title, description: v.description, path: v.path, body, image: 'og-pricing.jpg', jsonLd: { '@context': 'https://schema.org', '@graph': [APP_LD] } };
 }
 
 // ── Openings and traps ───────────────────────────────────────────────────
