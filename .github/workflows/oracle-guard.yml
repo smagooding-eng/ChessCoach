@@ -1,0 +1,18 @@
+# Keeps the Oracle account at $0: Always Free quotas (hard stop) and a budget alert (ops/oracle/guard.py).
+name: Oracle spending guard
+on:
+  workflow_dispatch:
+  schedule: [{ cron: "41 6 * * 1" }]
+permissions: { contents: read }
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Guard
+        env:
+          OCI_CONFIG: ${{ secrets.OCI_CONFIG }}
+          OCI_API_KEY: ${{ secrets.OCI_API_KEY }}
+        run: |
+          pip install -q oci cryptography
+          python3 ops/oracle/guard.py

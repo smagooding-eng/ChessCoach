@@ -165,7 +165,7 @@ MICRO = "VM.Standard.E2.1.Micro"   # Always Free AMD, 1 GB: usually has room whe
 def try_once(compute, tenancy, subnet, image, ads, key, quiet=False, micro_image=None, name=NAME):
     if micro_image and try_micro(compute, tenancy, subnet, micro_image, ads, key, quiet):
         return True
-    for ocpus, mem in ((2, 12), (1, 6)):
+    for ocpus, mem in ((4, 24), (2, 12)):  # 4 cores / 24 GB is the whole Always Free ARM allowance
         for ad in ads:
             label = f"{ocpus} OCPU / {mem} GB in AD-{ad.split('-')[-1]}"
             try:
