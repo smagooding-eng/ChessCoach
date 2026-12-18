@@ -14,7 +14,7 @@ function getResend(): Resend {
   return _resend;
 }
 
-const FROM_EMAIL = process.env.RESEND_FROM_EMAIL || 'ChessScout <chesscoach@chessscout.net>';
+const FROM_EMAIL = process.env.RESEND_FROM_EMAIL || 'ChessScout.net Coach <coach@chessscout.net>';
 
 // Free email providers can never be verified as a Resend sending domain —
 // you don't control their DNS. If RESEND_FROM_EMAIL is accidentally set to
@@ -50,6 +50,13 @@ export async function sendEmail(options: SendEmailOptions) {
     options = { ...options, to };
   }
   validateFromEmail();
+  // Marketing emails (tagged drips) go through the who-should-get-this rules first.
+  const tok = options.html?.match(/\/t\/o\/([A-Za-z0-9_-]+)\.gif/)?.[1];
+  if (tok) {
+    const { dripAllowed } = await import("./emailTracking");
+    const v = await dripAllowed(tok);
+    if (!v.ok) { console.log(`[email] drip held back (${v.reason})`); return { id: `skipped:${v.reason}` } as never; }
+  }
   const resend = getResend();
   const { data, error } = await resend.emails.send({
     from: FROM_EMAIL,
