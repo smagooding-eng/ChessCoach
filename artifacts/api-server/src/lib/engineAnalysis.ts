@@ -3,6 +3,7 @@ import { logger } from "./logger";
 import { cloudEval } from "./lichessApi";
 import { spawn, ChildProcessWithoutNullStreams } from "child_process";
 import os from "os";
+import { AsyncLocalStorage } from "node:async_hooks";
 
 const IS_PROD = process.env.NODE_ENV === "production";
 
@@ -26,6 +27,12 @@ const ENGINE_HASH_MB = parseInt(process.env.ENGINE_HASH_MB || "") || (IS_PROD ? 
 const ENGINE_IDLE_MS = parseInt(process.env.ENGINE_IDLE_MS || "") || 3 * 60_000;
 const SIDE_IDLE_MS = parseInt(process.env.SIDE_ENGINE_IDLE_MS || "") || 60_000;
 export const SIDE_HASH_MB = parseInt(process.env.SIDE_ENGINE_HASH_MB || "") || 16;
+/** Each position stops at the depth or after this long, whichever comes first, so a
+ *  deep setting can't make one tricky position hold a review up for seconds. */
+const ENGINE_MOVETIME_MS = parseInt(process.env.ENGINE_MOVETIME_MS || "") || 1500;
+/** How many review engines run side by side (one game each). A member's own review
+ *  can use any of them; background reviews leave one free for members. */
+const ENGINE_POOL = Math.max(1, Math.min(8, parseInt(process.env.ENGINE_POOL || "") || 1));
 const ENGINE_TIMEOUT_MS = parseInt(process.env.ENGINE_TIMEOUT_MS || "") || (IS_PROD ? 20000 : 30000);
 
 export type EngineClassification =
@@ -294,7 +301,7 @@ export class StockfishProcess {
     await this.sendAndWait(`position fen ${fen}`, "");
     await this.sendAndWait("isready", "readyok");
 
-    const lines = await this.sendAndWait(`go depth ${depth}`, "bestmove");
+    const lines = await this.sendAndWait(`go depth ${depth} movetime ${ENGINE_MOVETIME_MS}`, "bestmove");
 
     let bestCp = 0;
     let bestMoveUci = "";
@@ -411,47 +418,53 @@ export class StockfishProcess {
   }
 }
 
-let globalEngine: StockfishProcess | null = null;
-let engineInitPromise: Promise<void> | null = null;
+// The engine process talks over one stdin/stdout pipe (sendAndWait), which is NOT safe for
+// two callers at once, so each engine runs one batch of positions at a time. There are
+// ENGINE_POOL of them: a member waiting on their own review ("interactive") goes first
+// and may use any engine; everything else (bulk and catch-up reviews, puzzles, courses)
+// queues behind and leaves one engine free whenever there is more than one.
+const lane = new AsyncLocalStorage<"interactive">();
+/** Run fn as a member's own review: it jumps the queue for an engine. */
+export function asInteractive<T>(fn: () => Promise<T>): Promise<T> { return lane.run("interactive", fn); }
 
-// The engine process communicates over a single stdin/stdout pipe using a
-// request/response protocol (sendAndWait) that is NOT safe for concurrent
-// callers — two evaluate() calls in flight at once would overwrite each
-// other's pending-response state. Every batch of positions is queued here
-// so concurrent callers (e.g. course generation, single-move analysis, and
-// bulk game review all running around the same time) are serialized safely
-// instead of corrupting each other's results.
-let engineQueue: Promise<unknown> = Promise.resolve();
+type Slot = { engine: StockfishProcess | null; init: Promise<void> | null; busy: boolean };
+const slots: Slot[] = Array.from({ length: ENGINE_POOL }, () => ({ engine: null, init: null, busy: false }));
+const waitFront: (() => void)[] = [];
+const waitBack: (() => void)[] = [];
 
-function withEngineQueue<T>(fn: () => Promise<T>): Promise<T> {
-  const result = engineQueue.then(fn, fn);
-  engineQueue = result.then(
-    () => undefined,
-    () => undefined,
-  );
-  return result;
+function freeSlot(interactive: boolean): Slot | null {
+  const busy = slots.filter((x) => x.busy).length;
+  if (!interactive && ENGINE_POOL > 1 && busy >= ENGINE_POOL - 1) return null;
+  return slots.find((x) => !x.busy) ?? null;
+}
+function wake(): void {
+  while (waitFront.length && freeSlot(true)) waitFront.shift()!();
+  while (waitBack.length && freeSlot(false)) waitBack.shift()!();
+}
+async function withEngineQueue<T>(fn: (slot: Slot) => Promise<T>): Promise<T> {
+  const interactive = lane.getStore() === "interactive";
+  let slot = freeSlot(interactive);
+  while (!slot) {
+    await new Promise<void>((r) => (interactive ? waitFront : waitBack).push(r));
+    slot = freeSlot(interactive);
+  }
+  slot.busy = true;
+  try { return await fn(slot); } finally { slot.busy = false; wake(); }
 }
 
-async function getEngine(): Promise<StockfishProcess> {
-  if (globalEngine && !globalEngine["dead"]) return globalEngine;
-  if (globalEngine?.["dead"]) {
-    globalEngine = null;
-    engineInitPromise = null;
-  }
-  if (engineInitPromise) { await engineInitPromise; return globalEngine!; }
-
-  globalEngine = new StockfishProcess(() => {
-    globalEngine = null;
-    engineInitPromise = null;
-  });
-  engineInitPromise = globalEngine.init().catch((err) => {
+async function getEngine(slot: Slot): Promise<StockfishProcess> {
+  if (slot.engine && !slot.engine["dead"]) return slot.engine;
+  if (slot.engine?.["dead"]) { slot.engine = null; slot.init = null; }
+  if (slot.init) { await slot.init; return slot.engine!; }
+  const e = new StockfishProcess(() => { if (slot.engine === e) { slot.engine = null; slot.init = null; } });
+  slot.engine = e;
+  slot.init = e.init().catch((err) => {
     logger.error({ err }, "Failed to initialize Stockfish");
-    globalEngine = null;
-    engineInitPromise = null;
+    if (slot.engine === e) { slot.engine = null; slot.init = null; }
     throw err;
   });
-  await engineInitPromise;
-  return globalEngine!;
+  await slot.init;
+  return e;
 }
 
 // Bots get their OWN engine process (and queue). The shared engine above is used
@@ -492,24 +505,27 @@ export async function evaluateAllPositions(
   depth: number = ANALYSIS_DEPTH,
   onProgress?: (done: number, total: number, evalsSoFar?: number[]) => void,
 ): Promise<PositionEval[]> {
-  return withEngineQueue(() => evaluateAllPositionsUnqueued(fens, depth, onProgress));
+  return withEngineQueue((slot) => evaluateAllPositionsUnqueued(slot, fens, depth, onProgress));
 }
 
 async function evaluateAllPositionsUnqueued(
+  slot: Slot,
   fens: string[],
   depth: number = ANALYSIS_DEPTH,
   onProgress?: (done: number, total: number, evalsSoFar?: number[]) => void,
 ): Promise<PositionEval[]> {
-  let engine = await getEngine();
+  let engine = await getEngine(slot);
   const results: PositionEval[] = [];
+  // say we've started, so the page shows "Move 1 of N" instead of "Starting the engine"
+  onProgress?.(1, fens.length, []);
 
   try {
     await engine.newGame();
   } catch (err) {
     logger.warn({ err }, "Engine newGame failed, reinitializing");
-    globalEngine = null;
-    engineInitPromise = null;
-    engine = await getEngine();
+    slot.engine = null;
+    slot.init = null;
+    engine = await getEngine(slot);
     await engine.newGame();
   }
 
