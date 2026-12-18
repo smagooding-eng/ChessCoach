@@ -47,7 +47,7 @@ async function run(list0, signedIn) {
       try {
         await page.goto(`${SITE}/games?cs_shot=1`, { waitUntil: 'load', timeout: 45_000 });
         await page.waitForTimeout(5000);
-        const href = await page.evaluate(() => [...document.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')).find((h) => /^\/games\/\d+/.test(h || '')));
+        const href = await page.evaluate(() => { const all = [...document.querySelectorAll('a[href]')].filter((a) => /^\/games\/\d+/.test(a.getAttribute('href') || '')); const rev = all.find((a) => /reviewed/i.test(a.textContent || '')); return (rev ?? all[0])?.getAttribute('href') ?? null; });
         if (href) list = [...list, ['review', href]];
       } catch {}
     }
