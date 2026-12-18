@@ -249,12 +249,12 @@ export function LiveGame({ live, onLeave }: { live: ReturnType<typeof useLivePla
           <p className="text-xl font-black" style={{ color: TEXT_LIGHT }}>{title}</p>
           <p className="text-xs mt-1 first-letter:uppercase" style={{ color: TEXT_MUTED }}>{describeEnding(game.termination, draw ? 'draw' : youWon ? 'win' : 'loss')}</p>
         </div>
-        {game.mode === 'ranked' && typeof myDelta === 'number' && myDelta !== 0 ? (
+        {typeof myDelta === 'number' && myDelta !== 0 ? (
           <p className="text-sm font-bold" style={{ color: myDelta > 0 ? CHESSCOM_GREEN : '#ec6b6b' }}>
-            {myDelta > 0 ? '+' : ''}{myDelta} ELO
+            {myDelta > 0 ? '+' : ''}{myDelta} Scout rating
           </p>
         ) : (
-          <p className="text-xs" style={{ color: TEXT_MUTED }}>{game.mode === 'casual' ? 'Casual game — no rating change' : ''}</p>
+          <p className="text-xs" style={{ color: TEXT_MUTED }}>{game.mode === 'casual' && opponentIsBot ? 'Casual game vs a bot: no rating change' : ''}</p>
         )}
         {rematchAskedByOpp && (
           <p className="text-sm font-bold" style={{ color: TEXT_LIGHT }}>{opponentIsBot ? 'The bot' : 'Your opponent'} wants a rematch!</p>
