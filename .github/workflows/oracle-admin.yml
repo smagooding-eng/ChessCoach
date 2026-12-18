@@ -15,13 +15,13 @@ on:
         description: Step to run
         required: true
         type: choice
-        options: [check-render, ip, diag, logs, caddy, engine, email-from, stripe-secret, golive, stop-live, start-live, bridge, unbridge, db-owner-fix, restart, recent-errors, check, setup-lite, settings-lite, deploy-lite, setup, settings, alerts, deploy-preview, deploy-prod, practice-migrate, refresh-preview, status]
+        options: [stop-old-server, check-render, ip, diag, logs, caddy, engine, email-from, stripe-secret, golive, stop-live, start-live, bridge, unbridge, db-owner-fix, restart, recent-errors, check, setup-lite, settings-lite, deploy-lite, setup, settings, alerts, deploy-preview, deploy-prod, practice-migrate, refresh-preview, status]
       server:
         description: Which server (micro = the small one live now, arm = the big ARM one)
         required: false
         type: choice
-        default: micro
-        options: [micro, arm]
+        default: arm
+        options: [arm, micro]
 concurrency: { group: oracle-admin, cancel-in-progress: false }
 jobs:
   run:
@@ -29,8 +29,14 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - name: Stop the old small server
+        if: inputs.step == 'stop-old-server'
+        env:
+          OCI_CONFIG: ${{ secrets.OCI_CONFIG }}
+          OCI_API_KEY: ${{ secrets.OCI_API_KEY }}
+        run: pip install -q oci cryptography && python3 ops/oracle/create_server.py stop-micro
       - name: Connect
-        if: inputs.step != 'check-render'
+        if: inputs.step != 'check-render' && inputs.step != 'stop-old-server'
         env:
           HOST: ${{ secrets.ORACLE_HOST }}
           KEY: ${{ secrets.ORACLE_ADMIN_KEY }}
@@ -85,13 +91,13 @@ jobs:
           printf 'ENGINE_DEPTH=22\nENGINE_THREADS=3\nENGINE_HASH_MB=512\n' >> /tmp/render.env
           echo "Copied $(wc -l < /tmp/render.env) settings from the live server."
       - name: Copy scripts
-        if: inputs.step != 'check-render'
+        if: inputs.step != 'check-render' && inputs.step != 'stop-old-server'
         run: |
           $SSH "sudo mkdir -p /opt/chessscout/ops && sudo chown -R ubuntu:ubuntu /opt/chessscout"
           scp -q -i ~/.ssh/k -o StrictHostKeyChecking=accept-new ops/oracle/*.sh ops/oracle/server.conf "ubuntu@$HOST:/opt/chessscout/ops/"
           $SSH "sed -i 's/\r\$//' /opt/chessscout/ops/*.sh /opt/chessscout/ops/server.conf && chmod +x /opt/chessscout/ops/*.sh"
       - name: Run
-        if: inputs.step != 'check-render'
+        if: inputs.step != 'check-render' && inputs.step != 'stop-old-server'
         env:
           STEP: ${{ inputs.step }}
           TOPIC: ${{ secrets.NTFY_TOPIC }}

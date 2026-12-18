@@ -124,6 +124,16 @@ def main():
         if ip:
             print(ip)
         return
+    if mode == "stop-micro":
+        # The small server's job is done (the site runs on the ARM one): stop it, don't delete it,
+        # so it can be started again and this script never mistakes it for a missing server.
+        if not inst or inst.shape != MICRO:
+            print("No small server found."); return
+        if inst.lifecycle_state == "STOPPED":
+            print("The small server is already stopped."); return
+        compute.instance_action(inst.id, "STOP")
+        print("Stopping the small server (it stays, switched off; nothing is deleted).")
+        return
     launch_name = NAME
     if inst and inst.shape == MICRO:
         # Running on the small server: keep looking for the big free ARM one, under its own name,
