@@ -910,7 +910,7 @@ export function GameReplay() {
           setReviewProgress({ done: data.progress as number, total: data.total as number });
         }
       } catch { /* retry on next poll */ }
-    }, 2000);
+    }, 1000);
   }, [stopPolling]);
 
   useEffect(() => () => stopPolling(), [stopPolling]);

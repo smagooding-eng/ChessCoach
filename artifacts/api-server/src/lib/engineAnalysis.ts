@@ -427,14 +427,20 @@ const lane = new AsyncLocalStorage<"interactive">();
 /** Run fn as a member's own review: it jumps the queue for an engine. */
 export function asInteractive<T>(fn: () => Promise<T>): Promise<T> { return lane.run("interactive", fn); }
 
-type Slot = { engine: StockfishProcess | null; init: Promise<void> | null; busy: boolean };
+type Slot = { engine: StockfishProcess | null; init: Promise<void> | null; busy: boolean; bg?: boolean };
+/** Engines background work may hold at once (the rest are kept for members' own reviews). */
+const ENGINE_BG_MAX = Math.max(1, parseInt(process.env.ENGINE_BG_MAX || "") || 1);
 const slots: Slot[] = Array.from({ length: ENGINE_POOL }, () => ({ engine: null, init: null, busy: false }));
 const waitFront: (() => void)[] = [];
 const waitBack: (() => void)[] = [];
 
 function freeSlot(interactive: boolean): Slot | null {
-  const busy = slots.filter((x) => x.busy).length;
-  if (!interactive && ENGINE_POOL > 1 && busy >= ENGINE_POOL - 1) return null;
+  if (!interactive && ENGINE_POOL > 1) {
+    const bg = slots.filter((x) => x.busy && x.bg).length;
+    const free = slots.filter((x) => !x.busy).length;
+    // background work: at most ENGINE_BG_MAX engines, and never the last free one
+    if (bg >= Math.min(ENGINE_BG_MAX, ENGINE_POOL - 1) || free <= 1) return null;
+  }
   return slots.find((x) => !x.busy) ?? null;
 }
 function wake(): void {
@@ -448,8 +454,8 @@ async function withEngineQueue<T>(fn: (slot: Slot) => Promise<T>): Promise<T> {
     await new Promise<void>((r) => (interactive ? waitFront : waitBack).push(r));
     slot = freeSlot(interactive);
   }
-  slot.busy = true;
-  try { return await fn(slot); } finally { slot.busy = false; wake(); }
+  slot.busy = true; slot.bg = !interactive;
+  try { return await fn(slot); } finally { slot.busy = false; slot.bg = false; wake(); }
 }
 
 async function getEngine(slot: Slot): Promise<StockfishProcess> {
