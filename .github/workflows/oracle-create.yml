@@ -4,7 +4,6 @@
 # exist, and once the server exists.
 name: Create Oracle server
 on:
-  schedule: [{ cron: "17 */3 * * *" }]
   workflow_dispatch:
     inputs:
       rounds: { description: 'How many one-minute attempts (340 = about 6 hours)', required: false, default: '340' }

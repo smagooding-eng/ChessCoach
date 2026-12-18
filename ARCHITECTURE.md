@@ -58,4 +58,4 @@ The project is structured as a monorepo using pnpm workspaces, targeting Node.js
 - **Payment Gateway**: Stripe for subscriptions and customer portal.
 - **Email Service**: Resend for email delivery.
 - **Chess.com API**: For importing games and looking up player data.
-- **Hosting**: Frontend (`artifacts/chess-coach`) on Vercel as a static SPA. Backend (`artifacts/api-server`) as an always-on Docker web service (e.g. Render) — it holds a live WebSocket server, a Stockfish process, and a node-cron scheduler, none of which fit a serverless model.
+- **Hosting**: Frontend (`artifacts/chess-coach`) on Cloudflare Workers (`cloudflare/worker.ts`, which also runs the small `api/` functions). Backend (`artifacts/api-server`) and its Postgres database on our own Oracle Cloud ARM server (`ops/oracle`), deployed with Docker; Render, Neon and Vercel are no longer used..
