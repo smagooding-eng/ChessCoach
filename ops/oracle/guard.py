@@ -21,14 +21,23 @@ hcfg = dict(cfg, region=home or cfg["region"])
 
 # ── 1. Quotas ──
 QUOTA_NAME = "always-free-only"
-STATEMENTS = [
-    "zero compute-core quotas in tenancy",
-    "zero compute-memory quotas in tenancy",
-    "set compute-core quota standard-a1-core-count to 4 in tenancy",
-    "set compute-memory quota standard-a1-memory-count to 24 in tenancy",
-    "set compute-core quota standard-e2-micro-core-count to 2 in tenancy",
-    "set block-storage quota total-storage-gb to 200 in tenancy",
-]
+# Oracle's own names for the Always Free shapes (they differ by scope, e.g. "...-regional-count"),
+# looked up so each gets its Always Free amount and everything else in compute stays at zero.
+FREE = {"standard-a1-core": 4, "standard-a1-memory": 24, "standard-e2-micro-core": 2}
+names = []
+try:
+    lim = oci.limits.LimitsClient(hcfg)
+    names = [d.name for d in oci.pagination.list_call_get_all_results(lim.list_limit_definitions, tenancy, service_name="compute").data]
+except oci.exceptions.ServiceError as e:
+    print(f"Limit names: couldn't list ({e.status} {e.code})")
+STATEMENTS = ["zero compute-core quotas in tenancy", "zero compute-memory quotas in tenancy"]
+for n in names:
+    for prefix, amount in FREE.items():
+        if n.startswith(prefix) and n.endswith("count"):
+            family = "compute-memory" if "memory" in n else "compute-core"
+            STATEMENTS.append(f"set {family} quota {n} to {amount} in tenancy")
+STATEMENTS.append("set block-storage quota total-storage-gb to 200 in tenancy")
+print("Allowed: " + ", ".join(sorted({x.split(' quota ')[1].split(' to ')[0] + '=' + x.split(' to ')[1].split(' ')[0] for x in STATEMENTS if ' quota ' in x and x.startswith('set')})))
 try:
     q = oci.limits.QuotasClient(hcfg)
     existing = [x for x in q.list_quotas(tenancy).data if x.name == QUOTA_NAME]
