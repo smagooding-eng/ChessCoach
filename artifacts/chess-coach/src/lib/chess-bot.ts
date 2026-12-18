@@ -1,4 +1,3 @@
-import { botMedallion } from '@/lib/botMedallion';
 import { Chess } from 'chess.js';
 import { isBookPosition } from './openingBook';
 import { apiFetch } from './api';
@@ -265,7 +264,7 @@ export const BOTS: BotConfig[] = [
     mateSight: 0.3,
     evalNoise: 180,
     description: 'Just learned the rules last week. Makes lots of random moves.',
-    avatar: botMedallion(0),
+    avatar: 'https://api.dicebear.com/9.x/personas/svg?seed=Tommy&backgroundColor=b6e3f4',
     personality: 'Beginner',
   },
   {
@@ -277,7 +276,7 @@ export const BOTS: BotConfig[] = [
     mateSight: 0.8,
     evalNoise: 30,
     description: 'Plays at the park on weekends. Knows the basics but misses tactics.',
-    avatar: botMedallion(1),
+    avatar: 'https://api.dicebear.com/9.x/personas/svg?seed=Rosa&backgroundColor=ffd5dc',
     personality: 'Casual',
   },
   {
@@ -288,7 +287,7 @@ export const BOTS: BotConfig[] = [
     captureSight: 0.9,
     mateSight: 0.95,
     description: 'School chess club regular. Captures free pieces and controls the center.',
-    avatar: botMedallion(2),
+    avatar: 'https://api.dicebear.com/9.x/personas/svg?seed=Derek&backgroundColor=c0aede',
     personality: 'Improving',
   },
   {
@@ -297,7 +296,7 @@ export const BOTS: BotConfig[] = [
     depth: 2,
     blunderRate: 0.1,
     description: 'Local club champion. Solid fundamentals — rarely hangs pieces.',
-    avatar: botMedallion(3),
+    avatar: 'https://api.dicebear.com/9.x/personas/svg?seed=Mia&backgroundColor=ffdfbf',
     personality: 'Club Player',
   },
   {
@@ -306,7 +305,7 @@ export const BOTS: BotConfig[] = [
     depth: 3,
     blunderRate: 0.08,
     description: 'Plays tournaments every month. Sees tactics 2-3 moves deep.',
-    avatar: botMedallion(4),
+    avatar: 'https://api.dicebear.com/9.x/personas/svg?seed=Viktor&backgroundColor=d1d4f9',
     personality: 'Tournament',
   },
   {
@@ -315,7 +314,7 @@ export const BOTS: BotConfig[] = [
     depth: 3,
     blunderRate: 0.04,
     description: 'National-level competitor. Strong positional play and endgames.',
-    avatar: botMedallion(5),
+    avatar: 'https://api.dicebear.com/9.x/personas/svg?seed=Nadia&backgroundColor=b6e3f4',
     personality: 'Advanced',
   },
   {
@@ -324,7 +323,7 @@ export const BOTS: BotConfig[] = [
     depth: 4,
     blunderRate: 0.02,
     description: 'Former state champion. Deep calculation and relentless pressure.',
-    avatar: botMedallion(6),
+    avatar: 'https://api.dicebear.com/9.x/personas/svg?seed=Chen&backgroundColor=c9a15c',
     personality: 'Expert',
   },
   {
@@ -333,7 +332,7 @@ export const BOTS: BotConfig[] = [
     depth: 4,
     blunderRate: 0.01,
     description: 'Near-master strength. Punishes the slightest inaccuracy.',
-    avatar: botMedallion(7),
+    avatar: 'https://api.dicebear.com/9.x/personas/svg?seed=Fischer&backgroundColor=c9a15c',
     personality: 'Master',
   },
   {
@@ -342,7 +341,7 @@ export const BOTS: BotConfig[] = [
     depth: 4,
     blunderRate: 0,
     description: 'International Master. Precise, patient and very hard to trick.',
-    avatar: botMedallion(8),
+    avatar: 'https://api.dicebear.com/9.x/personas/svg?seed=Sato&backgroundColor=c9a15c',
     personality: 'International Master',
   },
   {
@@ -351,7 +350,7 @@ export const BOTS: BotConfig[] = [
     depth: 4,
     blunderRate: 0,
     description: 'Grandmaster. Turns the smallest edge into a win.',
-    avatar: botMedallion(9),
+    avatar: 'https://api.dicebear.com/9.x/personas/svg?seed=Ivanova&backgroundColor=c9a15c',
     personality: 'Grandmaster',
   },
 ];
