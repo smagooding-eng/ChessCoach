@@ -84,6 +84,12 @@ async function runSchemaMigrations() {
     await db.execute(sql`ALTER TABLE lichess_cs_games ADD COLUMN IF NOT EXISTS source varchar(16)`);
     // "Where did you find us?": one answer per user, asked after a win or a streak.
     await db.execute(sql`CREATE TABLE IF NOT EXISTS user_board_looks (user_id varchar PRIMARY KEY, look jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())`);
+    // Daily Scout results (first try of the day counts) and Scout Sprint best scores.
+    await db.execute(sql`CREATE TABLE IF NOT EXISTS daily_scout_results (user_id varchar NOT NULL, day date NOT NULL, solved boolean NOT NULL, ms integer NOT NULL DEFAULT 0, tries integer NOT NULL DEFAULT 1, created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (user_id, day))`);
+    await db.execute(sql`CREATE TABLE IF NOT EXISTS learn_path_steps (user_id varchar NOT NULL, step varchar NOT NULL, done_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (user_id, step))`);
+    await db.execute(sql`CREATE TABLE IF NOT EXISTS sprint_bests (user_id varchar PRIMARY KEY, best integer NOT NULL DEFAULT 0, updated_at timestamptz NOT NULL DEFAULT now())`);
+    // The daily streak: one row per member per day they did something (played, solved, reviewed, learned).
+    await db.execute(sql`CREATE TABLE IF NOT EXISTS user_activity_days (user_id varchar NOT NULL, day date NOT NULL, kinds text[] NOT NULL DEFAULT '{}', PRIMARY KEY (user_id, day))`);
     await db.execute(sql`CREATE TABLE IF NOT EXISTS user_heard_from (user_id varchar PRIMARY KEY, source varchar(32) NOT NULL, detail varchar(80), created_at timestamptz NOT NULL DEFAULT now())`);
     // Answer pages for Google and ChatGPT (free game review, stop blundering...). An article
     // that already exists is left as it is, so edits in the admin stay.
@@ -268,6 +274,9 @@ async function runSchemaMigrations() {
     // Older games against bots were saved before bots had their own tab: file them under Bots.
     await db.execute(sql`UPDATE games SET platform = 'bot' WHERE platform IS DISTINCT FROM 'bot'
       AND (white_username ILIKE 'ChessScout Bot%' OR black_username ILIKE 'ChessScout Bot%' OR white_username ILIKE '% (Bot)' OR black_username ILIKE '% (Bot)')`);
+    // Bot games only belong in the Bots tab: give them a name of their own so the stats, analytics,
+    // courses and puzzles (all read by username) leave them out.
+    await db.execute(sql`UPDATE games SET username = username || ' (bot games)' WHERE platform = 'bot' AND username NOT LIKE '% (bot games)'`);
     await db.execute(sql`CREATE TABLE IF NOT EXISTS correspondence_queue (
       id VARCHAR PRIMARY KEY DEFAULT gen_random_uuid(),
       user_id VARCHAR NOT NULL,
@@ -491,6 +500,7 @@ async function runSchemaMigrations() {
         WHERE g.platform = 'chessscout' AND g.played_at = lg.started_at
           AND (lg.white_persona_id IS NOT NULL OR lg.black_persona_id IS NOT NULL)
           AND (LOWER(g.username) = LOWER(lg.white_username) OR LOWER(g.username) = LOWER(lg.black_username))`);
+      await db.execute(sql`UPDATE games SET username = username || ' (bot games)' WHERE platform = 'bot' AND username NOT LIKE '% (bot games)'`);
     } catch (err) {
       logger.warn({ err }, 'ChessScout games owner backfill failed');
     }
@@ -540,6 +550,7 @@ runSchemaMigrations().then(() => {
   // Name the openings of ChessScout / bot games saved without one.
   import("./lib/openingName").then(({ backfillChessScoutOpenings }) => backfillChessScoutOpenings()).catch((err) => logger.warn({ err }, 'opening backfill failed'));
   // The ChessScout bot on Lichess (only when LICHESS_BOT_TOKEN is set).
+  if (!PREVIEW_MODE) import("./routes/progress").then(({ startWeeklyReportCards }) => startWeeklyReportCards()).catch((err) => logger.warn({ err }, "weekly report cards failed to start"));
   if (!PREVIEW_MODE) import("./lib/lichessBot").then(({ startLichessBot }) => startLichessBot()).catch((err) => logger.warn({ err }, 'lichess bot failed to start'));
   if (!PREVIEW_MODE) import("./routes/lichessConnect").then(({ startLichessDailyWatch }) => startLichessDailyWatch()).catch((err) => logger.warn({ err }, 'lichess daily watch failed to start'));
   import("./lib/trapSeed").then(({ seedTraps }) => seedTraps()).catch((err) => logger.warn({ err }, 'trap seed failed'));

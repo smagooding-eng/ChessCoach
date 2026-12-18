@@ -1,3 +1,7 @@
+import { pathEvent } from '@/lib/learnPath';
+import { ScoutIcon } from '@/components/ScoutIcons';
+import { recordActivity } from '@/lib/activity';
+import { DailyScoutShare } from '@/components/DailyScoutShare';
 import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { RatePlayCard } from '@/components/RatePlayCard';
 import { useBoardStyleTip } from '@/components/BoardStyleTip';
@@ -141,10 +145,11 @@ export function Puzzles() {
 
   // "My Game Puzzles" tab removed -- Daily Puzzles is now the only mode,
   // with an added puzzle-type filter (mate in N, etc) below instead.
-  const [puzzleTheme, setPuzzleTheme] = useState<string>('');
+  const [puzzleTheme, setPuzzleTheme] = useState<string>(() => new URLSearchParams(search).get('puzzleTheme') ?? '');
   const [sacrificePiece, setSacrificePiece] = useState<string>('');
   const [pieceTypeMismatch, setPieceTypeMismatch] = useState(false);
-  const [ratingBand, setRatingBand] = useState<string>('');
+  // ?minRating=…&maxRating=… (a Learn Path step): that band
+  const [ratingBand, setRatingBand] = useState<string>(() => { const q = new URLSearchParams(search); const a = q.get('minRating'), b = q.get('maxRating'); return a || b ? `${a ?? ''}-${b ?? ''}` : ''; });
   // Redesign only: Daily (no filters) / Themes (theme chips) / Custom (theme + rating).
   const { enabled: redesign } = useDashboardRedesignFlag();
   const siteImg = useSiteImg();
@@ -169,8 +174,18 @@ export function Puzzles() {
 
   // Lichess's puzzle of the day (added to ChessScout's puzzles), shown as a card at the top.
   const [lichessDaily, setLichessDaily] = useState<{ id: number; rating: number } | null>(null);
-  const wantPuzzle = useRef<number | null>(null);
+  // ?id=123 (a Case File from the puzzle hub): that puzzle first
+  const wantPuzzle = useRef<number | null>(Number(new URLSearchParams(search).get('id')) || null);
+  // ?daily=12&id=…: today's Daily Scout (share card when it's done)
+  const dailyNo = Number(new URLSearchParams(search).get('daily')) || 0;
+  const dailyId = Number(new URLSearchParams(search).get('id')) || 0;
+  const [dailyDone, setDailyDone] = useState<{ solved: boolean; ms: number; good: number } | null>(null);
   useEffect(() => { if (state === 'correct') setSolvedHere((n) => n + 1); }, [state]);
+  useEffect(() => {
+    if (!dailyNo || dailyDone || !puzzle || puzzle.id !== dailyId || (state !== 'correct' && state !== 'wrong')) return;
+    const good = Math.floor(currentMoveIndex / 2) + (state === 'correct' ? 1 : 0);
+    setDailyDone({ solved: state === 'correct', ms: Date.now() - startTimeRef.current, good: Math.max(state === 'correct' ? 1 : 0, good) });
+  }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     let live = true;
@@ -286,6 +301,7 @@ export function Puzzles() {
       setLastMove({ from, to });
       setSelectedSquare(null);
 
+      recordActivity('puzzle');
       apiFetch(`/api/puzzles/${puzzle.id}/solve`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -299,6 +315,7 @@ export function Puzzles() {
         if (data.solved) {
           setFeedback('correct');
           setState('correct');
+          pathEvent('puzzles');
           fetchStats();
           if (puzzle?.explanation) {
             setExplanation(puzzle.explanation);
@@ -590,7 +607,7 @@ export function Puzzles() {
           </linearGradient>
         </defs>
       </svg>
-      <div className={redesign ? 'max-w-[640px] lg:max-w-[820px] mx-auto px-3 pb-[calc(7.5rem+env(safe-area-inset-bottom))] md:pb-12' : 'max-w-2xl mx-auto px-4 pt-6'}>
+      <div className={redesign ? 'cs-split-wide max-w-[640px] lg:max-w-[820px] mx-auto px-3 pb-[calc(7.5rem+env(safe-area-inset-bottom))] md:pb-12' : 'max-w-2xl mx-auto px-4 pt-6'}>
         {redesign && (
           <>
             <RedesignHeader
@@ -628,7 +645,7 @@ export function Puzzles() {
           <div className="flex items-center gap-3">
             <PieceTile piece="♛" size={44} />
             <h1 className="text-2xl md:text-3xl font-black flex items-center gap-2" style={{ color: TEXT_LIGHT, letterSpacing: '-0.02em' }}>
-              Puzzles
+              <ScoutIcon name="quick-puzzles" size={32} />Puzzles
             </h1>
           </div>
           {stats && (
@@ -646,6 +663,7 @@ export function Puzzles() {
         </>
         )}
 
+        <div className={redesign ? 'cs-split' : undefined}>
         {lichessDaily && puzzle?.id !== lichessDaily.id && (
           <button onClick={() => { wantPuzzle.current = lichessDaily.id; void fetchNextPuzzle(); }}
             className="mb-3 flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left"
@@ -745,7 +763,7 @@ export function Puzzles() {
 
         {(
           <div
-            className={redesign ? 'rounded-[22px] p-4' : ''}
+            className={redesign ? 'cs-split-main rounded-[22px] p-4' : ''}
             style={redesign ? { background: 'var(--cs-card-gradient, #0D1516)', border: '1px solid var(--cs-border, rgba(255,255,255,.08))' } : undefined}
           >
             {redesign && (
@@ -913,6 +931,7 @@ export function Puzzles() {
                     </button>
                   )}
 
+                  {dailyDone && <DailyScoutShare number={dailyNo} solved={dailyDone.solved} ms={dailyDone.ms} goodMoves={dailyDone.good} />}
                   {(state === 'correct' || state === 'wrong') && (
                     <button
                       onClick={() => {
@@ -1082,6 +1101,7 @@ export function Puzzles() {
             </div>
           </div>
         )}
+        </div>
       </div>
     </div>
   );

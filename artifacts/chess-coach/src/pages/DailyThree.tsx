@@ -5,8 +5,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import { Link } from 'wouter';
-import { ArrowLeft, Bell, Check, ChevronRight, Puzzle as PuzzleGlyph, Search } from 'lucide-react';
+import { ArrowLeft, Bell, Check, ChevronRight, Search } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
+import { ScoutIcon } from '@/components/ScoutIcons';
 import { PuzzleSet } from '@/components/puzzles/PuzzleRun';
 import type { TacticPuzzleData } from '@/components/tactics/TacticPuzzle';
 import { usePushNotifications } from '@/hooks/use-push-notifications';
@@ -80,7 +81,7 @@ export default function DailyThreePage() {
     <div className="cs-split-wide relative z-10 mx-auto w-full max-w-[560px] px-4 pb-32 pt-3" style={{ color: '#F5F7F6' }}>
       <div className="mb-3 flex items-center gap-3">
         <Link href="/" aria-label="Back" className="grid h-9 w-9 shrink-0 place-items-center rounded-full" style={{ color: GREEN }}><ArrowLeft size={22} /></Link>
-        <span className="grid shrink-0 place-items-center rounded-[12px]" style={{ width: 34, height: 34, background: '#212B2D' }}><PuzzleGlyph size={17} style={{ color: '#81B64C' }} /></span>
+        <ScoutIcon name="puzzles" size={34} />
         <div className="min-w-0 flex-1">
           <b className="block truncate text-[18px] font-black">Today's 3</b>
           <span className="text-[12.5px]" style={{ color: MUTED }}>{own >= 3 ? 'All from your own games' : own > 0 ? `${own} from your own games` : 'Puzzles at your level'}</span>

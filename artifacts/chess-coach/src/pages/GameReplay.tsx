@@ -1,3 +1,5 @@
+import { recordActivity } from '@/lib/activity';
+import { analyse, engineSupported } from '@/lib/deviceEngine';
 import { RedesignHeader } from '@/components/RedesignHeader';
 import { BackLink, canGoBack } from '@/lib/navBack';
 import { useMyNames, mySide as sideOf } from '@/lib/gameSide';
@@ -33,7 +35,9 @@ import { AICoachCard, type AICoachTone } from '@/components/AICoachCard';
 import { ProUpsell } from '@/components/ProUpsell';
 import { MistakeFixView } from '@/components/MistakeFixView';
 import { GuidedReview } from '@/components/review/GuidedReview';
-import { ProAnalysis } from '@/components/review/ProAnalysis';
+import { PathReviewBar } from '@/components/PathReviewBar';
+import { pathReviewFor } from '@/lib/learnPath';
+import { ProAnalysis, proReportSaved } from '@/components/review/ProAnalysis';
 import { AnimatePresence, motion } from 'framer-motion';
 import { NEUTRAL_CHIP } from '@/lib/redesignTheme';
 
@@ -641,6 +645,7 @@ export function GameReplay() {
   const { username, authUser, isPremium, isSubscriptionLoaded } = useUser();
   const [, navigate] = useLocation();
   const { data: game, isLoading, error } = useGameViewer(parseInt(id || '0'));
+  useEffect(() => { if (game && authUser) recordActivity('review'); }, [game, authUser]);
   const { player: whitePlayer } = useChessPlayer(game?.whiteUsername);
   const { player: blackPlayer } = useChessPlayer(game?.blackUsername);
 
@@ -649,7 +654,7 @@ export function GameReplay() {
   // Redesign only: Analysis / Key Moments / Report. Classic shows everything
   // in one stack exactly as before (the wrappers below are display:contents).
   const { enabled: redesign } = useDashboardRedesignFlag();
-  const [gtab, setGtab] = useState<'analysis' | 'moments' | 'report'>('analysis');
+  const [gtab, setGtab] = useState<'analysis' | 'moments' | 'report'>(() => (typeof window !== 'undefined' && proReportSaved(window.location.pathname) ? 'report' : 'analysis'));
   // Lifted from MistakeFixView so the existing move-navigation buttons
   // below can drive stepping through the engine's suggested
   // continuation while that tab is active, instead of a separate
@@ -674,8 +679,10 @@ export function GameReplay() {
   // analysis view.
   // Every game opens in the step-by-step review (Pro included); Full analysis
   // is only for this visit, when chosen.
-  const [guided, setGuided] = useState(true);
-  useEffect(() => { setGuided(true); }, [id]);
+  // Coming back from a link in the Pro report: open the report again (it restores its place).
+  const backToReport = () => proReportSaved(typeof window !== 'undefined' ? window.location.pathname : '') !== null;
+  const [guided, setGuided] = useState(() => !backToReport());
+  useEffect(() => { const back = backToReport(); setGuided(!back); if (back) setGtab('report'); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Phones: the coach card under the move buttons stretches down to the bottom
   // bar, using the space that used to hold the opening name and a back link.
   const gridRef = useRef<HTMLDivElement | null>(null);
@@ -940,7 +947,10 @@ export function GameReplay() {
     }
 
     try {
-      const url = force ? `/api/games/${game.id}/review?force=true` : `/api/games/${game.id}/review`;
+      // Learn Path reviews are the engine review only (never the Pro coach)
+      const engineOnly = pathReviewFor(game.id) ? 'engine=1' : '';
+      const q = [force ? 'force=true' : '', engineOnly].filter(Boolean).join('&');
+      const url = `/api/games/${game.id}/review${q ? `?${q}` : ''}`;
       const res = await apiFetch(url, { method: 'POST' });
       if (!res.ok) throw new Error('Failed to start review');
       const data = await res.json() as { status: string; jobId?: string; reviewData?: { moves: ReviewMove[]; gameSummary?: GameSummary; whiteAccuracy?: number | null; blackAccuracy?: number | null } };
@@ -982,6 +992,7 @@ export function GameReplay() {
     // In both views: Pro reviews always come with the AI coach. The engine-only
     // review stays on screen while the AI version is made.
     if (!game || !canFullAnalysis || reviewing || loadingSavedReview || reviewAi !== false) return;
+    if (pathReviewFor(game.id)) return; // Learn Path reviews stay engine-only
     if (aiUpgradeFor.current === game.id) return;
     aiUpgradeFor.current = game.id;
     void handleReview(true, true);
@@ -1100,11 +1111,14 @@ export function GameReplay() {
     setFetchingBest(true);
     setBestMoveSan(null);
 
-    fetch(`https://lichess.org/api/cloud-eval?fen=${encodeURIComponent(fen)}&multiPv=1`)
-      .then(r => r.ok ? r.json() : null)
-      .then((data) => {
+    // Stockfish on the device; Lichess's cloud evaluation where the device can't run it
+    const lookup: Promise<string | undefined> = engineSupported()
+      ? analyse(normalizeFen(fen), { depth: 16 }).then((r) => r.bestmove ?? r.lines[0]?.pv[0])
+      : fetch(`https://lichess.org/api/cloud-eval?fen=${encodeURIComponent(fen)}&multiPv=1`)
+        .then(r => r.ok ? r.json() : null).then((data) => data?.pvs?.[0]?.moves?.split(' ')?.[0]);
+    lookup
+      .then((uci) => {
         if (cancelled) return;
-        const uci = data?.pvs?.[0]?.moves?.split(' ')?.[0];
         if (!uci || uci.length < 4) { setBestMoveSan(null); return; }
         try {
           const chess = new Chess(normalizeFen(fen));
@@ -1262,6 +1276,7 @@ export function GameReplay() {
   return (
     <div className={`gap-2 md:gap-3 px-3 ${redesign ? 'pt-0' : 'pt-3'} md:px-0 md:pt-0 pb-2 md:pb-0 ${redesign ? 'h-[calc(100dvh-5.75rem)]' : 'h-[calc(100dvh-8rem)]'} md:h-[calc(100vh-3.5rem)] xl:h-[calc(100vh-3rem)] flex flex-col overflow-hidden`}>
       {shareFab}
+      {game && <PathReviewBar gameId={game.id} ready={reviewMoves.length > 0} />}
       {redesign && (
         <div className="shrink-0">
           <RedesignHeader

@@ -470,6 +470,26 @@ router.get("/puzzles/solved", requireAuth, async (req: Request, res: Response) =
   }
 });
 
+// Pattern Collection: how many puzzles of each tactic the member has tried and solved.
+const PATTERN_THEMES = ["fork", "pin", "skewer", "discoveredAttack", "hangingPiece", "sacrifice", "backRankMate", "deflection", "attraction", "doubleCheck", "mateIn1", "mateIn2", "endgame", "promotion"];
+router.get("/puzzles/patterns", requireAuth, async (req: Request, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const rows = await db.execute(sql`
+      WITH a AS (SELECT DISTINCT ON (pa.puzzle_id) pa.puzzle_id, pa.solved FROM puzzle_attempts pa WHERE pa.user_id = ${userId} ORDER BY pa.puzzle_id, pa.solved DESC)
+      SELECT t.theme, count(*)::int AS tried, count(*) FILTER (WHERE a.solved)::int AS solved
+      FROM a JOIN puzzles p ON p.id = a.puzzle_id
+      CROSS JOIN LATERAL unnest(string_to_array(coalesce(p.themes, ''), ',')) AS t(theme)
+      WHERE t.theme IN (${sql.join(PATTERN_THEMES.map((t) => sql`${t}`), sql`, `)})
+      GROUP BY t.theme`);
+    const by = new Map((rows.rows as { theme: string; tried: number; solved: number }[]).map((r) => [r.theme, r]));
+    res.json({ patterns: PATTERN_THEMES.map((t) => ({ theme: t, tried: by.get(t)?.tried ?? 0, solved: by.get(t)?.solved ?? 0 })) });
+  } catch (err: any) {
+    req.log.error({ error: err.message }, "Failed to get puzzle patterns");
+    res.status(500).json({ error: "Failed to get patterns" });
+  }
+});
+
 router.get("/puzzles/my-puzzles", requireAuth, async (req: Request, res: Response) => {
   try {
     const userId = req.user!.id;
@@ -483,10 +503,13 @@ router.get("/puzzles/my-puzzles", requireAuth, async (req: Request, res: Respons
     }
 
     const userGames = await db
-      .select({ id: gamesTable.id })
+      .select({ id: gamesTable.id, white: gamesTable.whiteUsername, black: gamesTable.blackUsername, playedAt: gamesTable.playedAt })
       .from(gamesTable)
       .where(eq(gamesTable.username, primaryUsername.toLowerCase()))
+      .orderBy(desc(gamesTable.playedAt))
       .limit(200);
+    const gameInfo = new Map(userGames.map((g) => [g.id, g]));
+    const me = primaryUsername.toLowerCase();
 
     const userGameIds = userGames.map(g => g.id);
 
@@ -522,6 +545,8 @@ router.get("/puzzles/my-puzzles", requireAuth, async (req: Request, res: Respons
         themes: p.themes?.split(",").filter(Boolean) ?? [],
         gameId: p.gameId,
         moveNumber: p.moveNumber,
+        opponent: (() => { const g = gameInfo.get(p.gameId ?? -1); return g ? ((g.white ?? "").toLowerCase() === me ? g.black : g.white) : null; })(),
+        playedAt: gameInfo.get(p.gameId ?? -1)?.playedAt ?? null,
         attempted: attemptMap.has(p.id),
         solved: attemptMap.get(p.id) ?? false,
       })),
@@ -691,6 +716,12 @@ router.post("/puzzles/:id/explain", requireAuth, requirePremium, async (req: Req
   }
 });
 
+const REOPEN_THEMES: Record<string, string> = {
+  fork: "a fork", pin: "a pin", skewer: "a skewer", discoveredAttack: "a discovered attack", hangingPiece: "a hanging piece",
+  backRankMate: "a back-rank mate", deflection: "a deflection", attraction: "an attraction", doubleCheck: "a double check",
+  mateIn1: "a mate in 1", mateIn2: "a mate in 2", promotion: "a promotion",
+};
+
 router.post("/puzzles/generate-from-games", requireAuth, async (req: Request, res: Response) => {
   try {
     const userId = req.user!.id;
@@ -719,6 +750,8 @@ router.post("/puzzles/generate-from-games", requireAuth, async (req: Request, re
 
     let generated = 0;
     const MAX_NEW = 12; // per call: keeps it quick on a small server; the next visit makes more
+
+    const newCases: { themes: string[]; gameId: number }[] = [];
 
     interface ReviewMove {
       color?: string;
@@ -778,8 +811,32 @@ router.post("/puzzles/generate-from-games", requireAuth, async (req: Request, re
           moveNumber: src.moveNumber ?? null,
         }).returning({ id: puzzlesTable.id });
         if (ins) await markSetupFixed(ins.id);
+        if (ins) newCases.push({ themes: themesCsv.split(","), gameId: game.id });
         generated++;
       }
+    }
+
+    // "Case reopened": a new mistake of a kind this member has already fixed once (a solved
+    // case from their own games) gets a push, because it's the most personal reminder we have.
+    if (newCases.length) {
+      try {
+        const solved = await db.execute(sql`SELECT DISTINCT unnest(string_to_array(p.themes, ',')) AS t FROM puzzle_attempts pa JOIN puzzles p ON p.id = pa.puzzle_id
+          WHERE pa.user_id = ${userId} AND pa.solved AND p.source = 'game'`);
+        const fixedBefore = new Set((solved.rows as { t: string }[]).map((r) => r.t));
+        const hit = newCases.flatMap((c) => c.themes.filter((t) => REOPEN_THEMES[t] && fixedBefore.has(t)).map((t) => ({ t, gameId: c.gameId })))[0];
+        if (hit) {
+          const [g] = await db.select({ w: gamesTable.whiteUsername, b: gamesTable.blackUsername }).from(gamesTable).where(eq(gamesTable.id, hit.gameId)).limit(1);
+          const me = primaryUsername.toLowerCase();
+          const opp = g ? ((g.w ?? "").toLowerCase() === me ? g.b : g.w) : null;
+          const { sendPushToUser } = await import("../lib/pushNotifications");
+          await sendPushToUser(userId, {
+            title: "Case reopened",
+            body: `You missed ${REOPEN_THEMES[hit.t]} again${opp ? ` vs ${opp}` : ""}. You've solved this one before: close it again.`,
+            url: "/puzzles/hub?tab=cases",
+            tag: "case-reopened",
+          });
+        }
+      } catch (err: any) { req.log.warn({ error: err.message }, "case reopened check failed"); }
     }
 
     res.json({ generated, message: `Generated ${generated} puzzles from your games` });

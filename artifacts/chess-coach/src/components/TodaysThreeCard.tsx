@@ -2,8 +2,9 @@
 // member has games to make them from.
 import { useEffect, useState } from 'react';
 import { Link } from 'wouter';
-import { Check, ChevronRight, Puzzle as PuzzleGlyph } from 'lucide-react';
+import { Check, ChevronRight } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
+import { ScoutIcon } from '@/components/ScoutIcons';
 
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
@@ -16,7 +17,7 @@ export function TodaysThreeCard({ className = '', card, border, muted }: { class
   return (
     <Link href="/daily-three" className={`flex items-center gap-3 rounded-[18px] px-3.5 py-3.5 transition-transform active:scale-[.98] ${className}`}
       style={{ background: card, border: s.doneToday ? `1px solid ${border}` : '1px solid rgba(129,182,76,.35)' }}>
-      <span className="grid shrink-0 place-items-center rounded-[12px]" style={{ width: 44, height: 44, background: '#212B2D' }}><PuzzleGlyph size={22} style={{ color: '#81B64C' }} /></span>
+      <ScoutIcon name="puzzles" size={44} className="shrink-0" />
       <span className="min-w-0 flex-1">
         <b className="block text-[16px] font-extrabold leading-tight">{s.doneToday ? 'Today’s 3: done' : 'Today’s 3'}</b>
         <span className="block text-[12px] leading-snug" style={{ color: muted }}>

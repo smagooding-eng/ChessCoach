@@ -1,3 +1,5 @@
+import { pathEvent, saveBotGame, pathBotGame, clearPathBotGame, LEVELS } from '@/lib/learnPath';
+import { recordActivity } from '@/lib/activity';
 import { markValueMoment } from '@/lib/valueMoment';
 import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { useBoardSetupMoment } from '@/lib/setupMoment';
@@ -11,6 +13,7 @@ import { ChessBoard, type MoveQuality } from '@/components/ChessBoard';
 import { GameOverOverlay, OverlayButton } from '@/components/GameOverOverlay';
 import { normalizeFen } from '@/lib/utils';
 import { BOTS, getBotMove, BotConfig, analyzeMoveQuality, type MoveAnalysisResult } from '@/lib/chess-bot';
+import { engineSupported, gradeMove } from '@/lib/deviceEngine';
 import { useBotAvatar, useBotName, useBotDescription, useBotTag } from '@/lib/botAvatars';
 import { OPENINGS, linesOf, type OpeningLine } from '@/lib/openings';
 import { MiniBoard } from '@/components/MiniBoard';
@@ -327,6 +330,9 @@ function GameView({ bot, onBack, startFen, startColor, isOnboarding }: { bot: Bo
     reportedRef.current = gameKeyRef.current;
     let pgn = '';
     try { pgn = chess.pgn(); } catch { /* result is still saved */ }
+    recordActivity('play');
+    if (pgn && pathBotGame(bot.name)) saveBotGame({ bot: bot.name, pgn, color: playerColor, result, at: Date.now() });
+    if (result === 'win') pathEvent('bot', bot.name);
     reportBotResult(bot.name, result, moves.length, gameKeyRef.current, pgn ? { pgn, color: playerColor, botRating: bot.rating } : undefined, takebackUsed);
   }, [result, signedIn, startFen, bot.name, moves.length, chess, playerColor, bot.rating, takebackUsed]);
   const [, navigate] = useLocation();
@@ -344,6 +350,8 @@ function GameView({ bot, onBack, startFen, startColor, isOnboarding }: { bot: Bo
   useEffect(() => {
     if (result === 'playing' || reanalyzedRef.current || moves.length === 0) return;
     reanalyzedRef.current = true;
+    // the device engine already graded every move with real Stockfish
+    if (engineSupported()) return;
 
     const payload = {
       startFen: moves[0]?.fenBefore,
@@ -426,6 +434,26 @@ function GameView({ bot, onBack, startFen, startColor, isOnboarding }: { bot: Bo
     const run = () => {
       const analysis = analyzeMoveQuality(fenBefore, san);
       setMoves(prev => prev.map((m, i) => i === idx ? { ...m, analysis } : m));
+      // then the real Stockfish grade from the device engine replaces the quick estimate
+      if (!engineSupported()) return;
+      void gradeMove(fenBefore, san).then((g) => {
+        if (!g) return;
+        setMoves(prev => prev.map((m, i) => {
+          if (i !== idx || !m.analysis || m.san !== san) return m;
+          const keepSpecial = (m.analysis.quality === 'brilliant' || m.analysis.quality === 'great' || m.analysis.quality === 'book')
+            && (g.quality === 'best' || g.quality === 'excellent');
+          const quality = keepSpecial ? m.analysis.quality : g.quality;
+          if (quality === m.analysis.quality) return { ...m, analysis: { ...m.analysis, cpLoss: g.cpLoss, bestMoveSan: g.bestMoveSan ?? m.analysis.bestMoveSan } };
+          // the grade changed: the quick estimate's notes no longer fit, so say what Stockfish found
+          const better = g.bestMoveSan && !g.isTopMove ? ` Stockfish preferred ${g.bestMoveSan}.` : '';
+          const summary = ({
+            best: 'The best move.', excellent: 'An excellent move, nearly the best.', good: 'A good move.' + better,
+            inaccuracy: 'An inaccuracy.' + better, mistake: 'A mistake.' + better, blunder: 'A blunder.' + better,
+            missed_win: 'This let a winning position slip.' + better, checkmate: 'Checkmate!',
+          } as Record<string, string>)[quality] ?? m.analysis.summary;
+          return { ...m, analysis: { ...m.analysis, quality, cpLoss: g.cpLoss, bestMoveSan: g.bestMoveSan ?? m.analysis.bestMoveSan, summary, pros: [], cons: [] } };
+        }));
+      });
     };
     if ('requestIdleCallback' in window) {
       (window as any).requestIdleCallback(run, { timeout: 500 });
@@ -665,9 +693,9 @@ function GameView({ bot, onBack, startFen, startColor, isOnboarding }: { bot: Bo
           </p>
         </div>
       ) : (
-        <button onClick={onBack}
+        <button onClick={pathBotGame(bot.name) ? () => navigate('/path') : onBack}
           className="inline-flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors text-sm">
-          <ArrowLeft className="w-4 h-4" /> All Bots
+          <ArrowLeft className="w-4 h-4" /> {pathBotGame(bot.name) ? 'Learn Path' : 'All Bots'}
         </button>
       )}
 
@@ -721,7 +749,15 @@ function GameView({ bot, onBack, startFen, startColor, isOnboarding }: { bot: Bo
                   : chess.isDraw() ? 'by the 50-move rule' : result === 'loss' ? 'You resigned' : undefined}
                 checkmate={chess.isCheckmate()}
                 delayMs={chess.isCheckmate() ? 1000 : 250}
-                actions={isOnboarding ? undefined : <>
+                actions={isOnboarding ? undefined : pathBotGame(bot.name) ? (() => {
+                  // started from the Learn Path: the way forward is always on screen
+                  const lv = LEVELS.find((l) => l.bot.name === bot.name);
+                  return <>
+                    {lv && <OverlayButton primary onClick={() => navigate(`/path/step/L${lv.n}-review`)}>Review this game</OverlayButton>}
+                    {result !== 'win' && <OverlayButton onClick={() => handleNewGame(playerColor === 'w' ? 'b' : 'w')}><RotateCcw className="w-4 h-4" /> Try again</OverlayButton>}
+                    <OverlayButton onClick={() => navigate('/path')}>Back to the path</OverlayButton>
+                  </>;
+                })() : <>
                   <OverlayButton primary onClick={() => handleNewGame(playerColor === 'w' ? 'b' : 'w')}>
                     <RotateCcw className="w-4 h-4" /> Rematch
                   </OverlayButton>
@@ -995,7 +1031,7 @@ function OpeningTrainerCore({ opening, onBack }: { opening: OpeningLine; onBack:
   const advanceBotMove = useCallback(() => {
     if (phase !== 'theory') return;
     if (stepIdx >= opening.moves.length) {
-      setPhase('completed');
+      setPhase('completed'); pathEvent('opening', opening.id);
       return;
     }
     if (chess.turn() === playerColor) return;
@@ -1014,7 +1050,7 @@ function OpeningTrainerCore({ opening, onBack }: { opening: OpeningLine; onBack:
       advanceBotMove();
     }
     if (phase === 'theory' && stepIdx >= opening.moves.length) {
-      setPhase('completed');
+      setPhase('completed'); pathEvent('opening', opening.id);
     }
   }, [phase, isPlayerTurn, stepIdx, opening.moves.length, advanceBotMove]);
 
@@ -1434,6 +1470,8 @@ function readBotParam(): BotConfig | null {
  *  falling back to the same ECO code, then the nearest code in the same family. */
 function readInitialOpeningPick(): { opening: OpeningLine; line: number } | null {
   const p = new URLSearchParams(window.location.search);
+  const byId = p.get('opening') ? OPENINGS.find((o) => o.id === p.get('opening')) : null;
+  if (byId) return { opening: byId, line: 0 };
   const eco = p.get('eco');
   const played = (p.get('moves') ?? '').split(' ').filter(Boolean);
   if (!eco && !played.length) return null;
@@ -1501,6 +1539,9 @@ export function PracticeBots() {
     strippedUrlRef.current = true;
     if (jumpIn || isOnboarding) window.history.replaceState({}, '', window.location.pathname);
   }, [jumpIn, isOnboarding]);
+
+  // Opened without ?bot= (the bot list, not the Learn Path): games here don't count for the path.
+  useEffect(() => { if (!new URLSearchParams(window.location.search).get('bot')) clearPathBotGame(); }, []);
 
   // Swipe between the Bots / Openings tabs (not while a game is open).
   useSwipeTabs(['bots', 'openings'] as const, tab, setTab, !selectedBot && !selectedOpening);

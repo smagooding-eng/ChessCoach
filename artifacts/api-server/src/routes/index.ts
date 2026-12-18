@@ -35,6 +35,9 @@ import landingFunnelRouter from "./landingFunnel";
 import trafficExportRouter from "./trafficExport";
 import heardFromRouter from "./heardFrom";
 import boardLookRouter from "./boardLook";
+import streakRouter from "./streak";
+import dailyThreeRouter from "./dailyThree";
+import progressRouter from "./progress";
 import trapsRouter from "./traps";
 import botsRouter from "./bots";
 import lichessDataRouter from "./lichessData";
@@ -60,7 +63,6 @@ import { requirePremium } from "../middlewares/authMiddleware";
 import { db } from "@workspace/db";
 import { botKind } from "../lib/botDetect";
 import { sql } from "drizzle-orm";
-import dailyThreeRouter from "./dailyThree";
 
 const router: IRouter = Router();
 
@@ -96,6 +98,9 @@ router.use(trafficExportRouter);
 router.use(streamsRouter);
 router.use(heardFromRouter);
 router.use(boardLookRouter);
+router.use(streakRouter);
+router.use(dailyThreeRouter);
+router.use(progressRouter);
 router.use(trapsRouter);
 router.use(botsRouter);
 router.use(lichessDataRouter);
@@ -194,6 +199,5 @@ router.use(coursesRouter);
 router.use(opponentsRouter);
 router.use("/tts", requirePremium);
 router.use(ttsRouter);
-router.use(dailyThreeRouter);
 
 export default router;

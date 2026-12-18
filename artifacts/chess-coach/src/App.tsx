@@ -21,6 +21,8 @@ import { STUDIO_FRAME } from "@/lib/studioFrame";
 // front rather than code-split: swiping between them must show the next
 // page straight away, never a loading screen first.
 import { DashboardRedesign } from "@/pages/DashboardRedesign";
+import { HomeClean } from "@/pages/HomeClean";
+import { useHomeStyle } from "@/lib/homeStyle";
 import { useKidMode, isKidsPath } from "@/lib/kids/kidMode";
 import { LearnSync } from "@/lib/learnSync";
 import { axonTrack } from "@/lib/axon";
@@ -34,6 +36,7 @@ import { recordEntryIntent, takeEntryIntent, openBeforeLinking } from '@/lib/ent
 import { MaintenanceNotice } from '@/components/MaintenanceNotice';
 import { BoardLookReporter } from '@/components/BoardLookReporter';
 import { BoardSetupPrompt } from "@/components/BoardSetupPrompt";
+import { PathStepToast } from "@/components/PathStepToast";
 import { TrialPromo } from "@/components/TrialPromo";
 import { useDashboardRedesignFlag } from "@/hooks/use-app-config";
 import { BackgroundJobsWatcher } from "@/components/BackgroundJobsWatcher";
@@ -160,6 +163,7 @@ const BeginnerLessonPage = lazyRetry(() => import("@/pages/BeginnerLesson"));
 const TrapTrainingPage = lazyRetry(() => import("@/pages/TrapTraining"));
 const TermsPage = lazyRetry(() => import("@/pages/Terms"));
 const CreditsPage = lazyRetry(() => import("@/pages/Credits"));
+const AnalysisBoardPage = lazyRetry(() => import("@/pages/AnalysisBoard"));
 const VsAimchessPage = lazyRetry(() => import("@/pages/VsAimchess"));
 const PricingPage = lazyRetry(() => import("@/pages/Pricing"));
 const ChesscomGamePage = lazyRetry(() => import("@/pages/ChesscomGame"));
@@ -181,7 +185,8 @@ const Dashboard = lazyRetry(() => import("@/pages/Dashboard").then(m => ({ defau
 // whichever account had flipped their own switch.
 function DashboardRouter() {
   const { enabled } = useDashboardRedesignFlag();
-  return enabled ? <DashboardRedesign /> : <Dashboard />;
+  const homeStyle = useHomeStyle();
+  return !enabled ? <Dashboard /> : homeStyle === 'classic' ? <DashboardRedesign /> : <HomeClean />;
 }
 const Import = lazyRetry(() => import("@/pages/Import").then(m => ({ default: m.Import })));
 const Games = lazyRetry(() => import("@/pages/Games").then(m => ({ default: m.Games })));
@@ -233,7 +238,19 @@ const Profile = lazyRetry(() => import("@/pages/Profile").then(m => ({ default: 
 const Puzzles = lazyRetry(() => import("@/pages/Puzzles").then(m => ({ default: m.Puzzles })));
 const ShopPage = lazyRetry(() => import("@/pages/Shop").then(m => ({ default: m.ShopPage })));
 const SolvedPuzzles = lazyRetry(() => import("@/pages/SolvedPuzzles"));
+const LastGame = lazyRetry(() => import("@/pages/LastGame"));
+const PuzzleHub = lazyRetry(() => import("@/pages/PuzzleHub"));
 const DailyThree = lazyRetry(() => import("@/pages/DailyThree"));
+const ProgressPage = lazyRetry(() => import("@/pages/Progress"));
+const ReportCard = lazyRetry(() => import("@/pages/ReportCard"));
+const FieldNotes = lazyRetry(() => import("@/pages/FieldNotes"));
+const ScoutSprint = lazyRetry(() => import("@/pages/ScoutSprint"));
+const BotChallenge = lazyRetry(() => import("@/pages/BotChallenge"));
+const Legends = lazyRetry(() => import("@/pages/Legends"));
+const Coordinates = lazyRetry(() => import("@/pages/Coordinates"));
+const DailyScoutPage = lazyRetry(() => import("@/pages/DailyScout"));
+const LearnPath = lazyRetry(() => import("@/pages/LearnPath"));
+const PathStep = lazyRetry(() => import("@/pages/PathStep"));
 const ScanPosition = lazyRetry(() => import("@/pages/ScanPosition").then(m => ({ default: m.ScanPosition })));
 const Explorer = lazyRetry(() => import("@/pages/Explorer").then(m => ({ default: m.Explorer })));
 const Admin = lazyRetry(() => import("@/pages/Admin").then(m => ({ default: m.Admin })));
@@ -410,7 +427,16 @@ const PProfile       = () => <ProtectedRoute component={Profile} />;
 const PPuzzles       = () => <ProtectedRoute component={Puzzles} />;
 const PShop          = () => <ProtectedRoute component={ShopPage} />;
 const PSolvedPuzzles = () => <ProtectedRoute component={SolvedPuzzles} />;
+const PLastGame = () => <ProtectedRoute component={LastGame} />;
+const PPuzzleHub = () => <ProtectedRoute component={PuzzleHub} />;
 const PDailyThree = () => <ProtectedRoute component={DailyThree} />;
+const PProgress = () => <ProtectedRoute component={ProgressPage} />;
+const PReportCard = () => <ProtectedRoute component={ReportCard} />;
+const PFieldNotes = () => <ProtectedRoute component={FieldNotes} />;
+const PScoutSprint = () => <ProtectedRoute component={ScoutSprint} />;
+const PBotChallenge = () => <ProtectedRoute component={BotChallenge} />;
+const PLearnPath = () => <ProtectedRoute component={LearnPath} />;
+const PPathStep = () => <ProtectedRoute component={PathStep} />;
 const PScanPosition  = () => <ProtectedRoute component={ScanPosition} />;
 const PExplorer      = () => <ProtectedRoute component={Explorer} />;
 const PAdmin         = () => <ProtectedRoute component={Admin} />;
@@ -649,6 +675,12 @@ function Router() {
       <Route path="/affiliate" component={AffiliatePage} />
       <Route path="/terms" component={TermsPage} />
       <Route path="/credits" component={CreditsPage} />
+      {/* Free analysis board: Stockfish on the device, no account */}
+      <Route path="/analysis-board" component={AnalysisBoardPage} />
+      {/* free, no account: guess-the-move with famous games, the coordinate drill, today's Daily Scout */}
+      <Route path="/legends" component={Legends} />
+      <Route path="/coordinates" component={Coordinates} />
+      <Route path="/daily" component={DailyScoutPage} />
       <Route path="/vs/aimchess" component={VsAimchessPage} />
       <Route path="/pricing" component={PricingPage} />
       <Route path="/review" component={FreeReviewPage} />
@@ -722,7 +754,16 @@ function Router() {
       <Route path="/puzzles"          component={PPuzzles} />
       <Route path="/shop"             component={PShop} />
       <Route path="/puzzles/solved"   component={PSolvedPuzzles} />
+      <Route path="/puzzles/hub"      component={PPuzzleHub} />
       <Route path="/daily-three"      component={PDailyThree} />
+      <Route path="/progress"         component={PProgress} />
+      <Route path="/report-card"      component={PReportCard} />
+      <Route path="/field-notes"      component={PFieldNotes} />
+      <Route path="/sprint"           component={PScoutSprint} />
+      <Route path="/bot-challenge"    component={PBotChallenge} />
+      <Route path="/path/step/:key"   component={PPathStep} />
+      <Route path="/path"             component={PLearnPath} />
+      <Route path="/last-game"        component={PLastGame} />
       <Route path="/scan"             component={PScanPosition} />
       <Route path="/explore"          component={PExplorer} />
       <Route path="/admin/studio"     component={PContentStudio} />
@@ -797,6 +838,7 @@ function App() {
                     <TrialPromo />
                     <MaintenanceNotice />
                     <BoardSetupPrompt />
+                    <PathStepToast />
                     <BoardLookReporter />
                     <EntryIntentRecorder />
                     <ReviewAlertsPrompt />
