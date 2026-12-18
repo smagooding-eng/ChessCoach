@@ -41,12 +41,22 @@ export async function submitToIndexNow(paths: string[], opts: { force?: boolean 
   for (let i = 0; i < urls.length; i += 10_000) {
     const batch = urls.slice(i, i + 10_000);
     try {
-      const r = await fetch(ENDPOINT, {
-        method: "POST",
-        headers: { "Content-Type": "application/json; charset=utf-8" },
-        body: JSON.stringify({ host: HOST, key: INDEXNOW_KEY, keyLocation: `${SITE}/${INDEXNOW_KEY}.txt`, urlList: batch }),
-        signal: AbortSignal.timeout(15_000),
-      });
+      // the connection sometimes times out: try up to three times
+      let r: Response | null = null;
+      for (let attempt = 1; attempt <= 3 && !r; attempt++) {
+        try {
+          r = await fetch(ENDPOINT, {
+            method: "POST",
+            headers: { "Content-Type": "application/json; charset=utf-8" },
+            body: JSON.stringify({ host: HOST, key: INDEXNOW_KEY, keyLocation: `${SITE}/${INDEXNOW_KEY}.txt`, urlList: batch }),
+            signal: AbortSignal.timeout(30_000),
+          });
+        } catch (err) {
+          if (attempt === 3) throw err;
+          await new Promise((res) => setTimeout(res, attempt * 20_000));
+        }
+      }
+      if (!r) continue;
       status = r.status;
       // 200 = accepted, 202 = accepted, key validation pending.
       if (r.status === 200 || r.status === 202) submitted += batch.length;
@@ -111,5 +121,6 @@ export async function weeklyFullSubmission(): Promise<void> {
 
 export function startIndexNow(): void {
   setTimeout(() => { void weeklyFullSubmission(); }, 5 * 60_000);
-  setInterval(() => { void weeklyFullSubmission(); }, 24 * 60 * 60_000);
+  // hourly check (it only sends when the last full send is a week old, or failed)
+  setInterval(() => { void weeklyFullSubmission(); }, 60 * 60_000);
 }
