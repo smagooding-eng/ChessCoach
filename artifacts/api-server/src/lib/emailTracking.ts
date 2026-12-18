@@ -162,3 +162,47 @@ export async function trackingSummary() {
 
 const GIF = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
 export const TRANSPARENT_GIF = GIF;
+
+
+/**
+ * Who should get a marketing (drip) email. Account emails (sign-in, passwords, payments) never
+ * come through here: only HTML that was tagged as a drip with a member id. Rules:
+ *  - at most DRIP_DAILY_CAP drip emails a day in total, so sign-in emails always have room;
+ *  - nothing to someone who was on the site in the last 12 hours (they're already here);
+ *  - at most 1 a day and 3 a week per person;
+ *  - after 3 unopened in a row, one every 3 weeks until they open one.
+ * When it says no, the tracking row is removed, so stats only count emails that went out.
+ */
+const DRIP_DAILY_CAP = parseInt(process.env.DRIP_DAILY_CAP || "") || 90;
+export async function dripAllowed(token: string): Promise<{ ok: boolean; reason?: string }> {
+  try {
+    const row = rowsOfT<{ kind: string; template: string | null; user_id: string | null }>(await db.execute(sql`
+      SELECT kind, template, user_id FROM email_tracking WHERE token = ${token}`))[0];
+    if (!row || row.kind !== "drip" || !row.user_id) return { ok: true };
+    const u = row.user_id;
+    const checks = rowsOfT<{ today: number; active: boolean; day1: number; week: number; unopened: number; last_days: number | null }>(await db.execute(sql`
+      SELECT
+        (SELECT COUNT(*)::int FROM email_tracking WHERE kind = 'drip' AND NOT pending AND token <> ${token}
+           AND sent_at >= date_trunc('day', now() AT TIME ZONE 'America/New_York') AT TIME ZONE 'America/New_York') AS today,
+        EXISTS (SELECT 1 FROM page_views WHERE user_id = ${u} AND created_at > now() - interval '12 hours') AS active,
+        (SELECT COUNT(*)::int FROM email_tracking WHERE kind = 'drip' AND user_id = ${u} AND token <> ${token} AND NOT pending AND sent_at > now() - interval '20 hours') AS day1,
+        (SELECT COUNT(*)::int FROM email_tracking WHERE kind = 'drip' AND user_id = ${u} AND token <> ${token} AND NOT pending AND sent_at > now() - interval '7 days') AS week,
+        (SELECT COUNT(*)::int FROM email_tracking WHERE kind = 'drip' AND user_id = ${u} AND token <> ${token} AND NOT pending AND opened_at IS NULL
+           AND sent_at > COALESCE((SELECT MAX(opened_at) FROM email_tracking WHERE user_id = ${u} AND opened_at IS NOT NULL), 'epoch'::timestamptz)) AS unopened,
+        (SELECT EXTRACT(EPOCH FROM now() - MAX(sent_at)) / 86400 FROM email_tracking WHERE kind = 'drip' AND user_id = ${u} AND token <> ${token} AND NOT pending) AS last_days`));
+    const c = checks[0];
+    let reason: string | null = null;
+    if (c.today >= DRIP_DAILY_CAP) reason = "daily cap";
+    else if (c.active) reason = "active in the last 12 hours";
+    else if (c.day1 >= 1) reason = "already emailed today";
+    else if (c.week >= 3) reason = "3 this week";
+    else if (c.unopened >= 3 && (c.last_days ?? 99) < 21) reason = "3 unopened in a row";
+    if (!reason) return { ok: true };
+    await db.execute(sql`DELETE FROM email_tracking WHERE token = ${token}`);
+    return { ok: false, reason };
+  } catch (err) {
+    logger.warn({ err }, "[track] dripAllowed check failed; sending");
+    return { ok: true };
+  }
+}
+const rowsOfT = <T,>(r: unknown): T[] => (Array.isArray(r) ? r : ((r as { rows?: T[] })?.rows ?? [])) as T[];
