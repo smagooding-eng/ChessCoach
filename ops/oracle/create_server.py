@@ -118,6 +118,8 @@ def main():
     compute = oci.core.ComputeClient(cfg)
     inst = existing(compute, tenancy)
     if mode == "ip":
+        if os.environ.get("SERVER_NAME"):  # e.g. ChessScout-ARM
+            inst = existing(compute, tenancy, os.environ["SERVER_NAME"])
         ip = inst and public_ip(cfg, inst)
         if ip:
             print(ip)

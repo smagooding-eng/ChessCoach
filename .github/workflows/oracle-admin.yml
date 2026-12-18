@@ -15,7 +15,13 @@ on:
         description: Step to run
         required: true
         type: choice
-        options: [check-render, ip, diag, logs, caddy, email-from, stripe-secret, check, setup-lite, settings-lite, deploy-lite, setup, settings, alerts, deploy-preview, deploy-prod, practice-migrate, refresh-preview, status]
+        options: [check-render, ip, diag, logs, caddy, email-from, stripe-secret, golive, stop-live, start-live, check, setup-lite, settings-lite, deploy-lite, setup, settings, alerts, deploy-preview, deploy-prod, practice-migrate, refresh-preview, status]
+      server:
+        description: Which server (micro = the small one live now, arm = the big ARM one)
+        required: false
+        type: choice
+        default: micro
+        options: [micro, arm]
 concurrency: { group: oracle-admin, cancel-in-progress: false }
 jobs:
   run:
@@ -32,13 +38,13 @@ jobs:
           OCI_CONFIG: ${{ secrets.OCI_CONFIG }}
           OCI_API_KEY: ${{ secrets.OCI_API_KEY }}
         run: |
-          if [ -z "$HOST" ] && [ -n "$OCI_CONFIG" ]; then pip install -q oci cryptography; HOST=$(python3 ops/oracle/create_server.py ip); fi
+          if [ -z "$HOST" ] && [ -n "$OCI_CONFIG" ]; then pip install -q oci cryptography; HOST=$( [ "${{ inputs.server }}" = arm ] && export SERVER_NAME=ChessScout-ARM; python3 ops/oracle/create_server.py ip ); fi
           if [ -n "$HOST" ]; then echo "::add-mask::$HOST"; echo "HOST=$HOST" >> "$GITHUB_ENV"; fi
           [ -n "$HOST" ] && [ -n "$KEY" ] || { echo "::error::Add the ORACLE_HOST and ORACLE_ADMIN_KEY secrets first."; exit 1; }
           mkdir -p ~/.ssh && printf '%s' "$KEY" | python3 ops/oracle/pemfix.py > ~/.ssh/k && chmod 600 ~/.ssh/k
           echo "SSH=ssh -i $HOME/.ssh/k -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ConnectTimeout=20 ubuntu@$HOST" >> "$GITHUB_ENV"
       - name: Render settings
-        if: inputs.step == 'settings' || inputs.step == 'settings-lite' || inputs.step == 'practice-migrate' || inputs.step == 'check-render'
+        if: inputs.server != 'arm' && (inputs.step == 'settings' || inputs.step == 'settings-lite' || inputs.step == 'practice-migrate' || inputs.step == 'check-render')
         env: { RK: "${{ secrets.RENDER_API_KEY }}" }
         run: |
           [ -n "$RK" ] || { echo "::error::Add the RENDER_API_KEY secret first."; exit 1; }
@@ -65,6 +71,19 @@ jobs:
           docker build -q -f artifacts/api-server/Dockerfile -t "chessscout:prod-${GITHUB_SHA::7}" . >/dev/null
           docker save "chessscout:prod-${GITHUB_SHA::7}" | gzip -1 > /tmp/api-image.tar.gz
           echo "Image: $(du -h /tmp/api-image.tar.gz | cut -f1)"
+      - name: Settings from the live micro server (for the ARM server)
+        if: inputs.server == 'arm' && (inputs.step == 'settings' || inputs.step == 'practice-migrate')
+        env:
+          OCI_CONFIG: ${{ secrets.OCI_CONFIG }}
+          OCI_API_KEY: ${{ secrets.OCI_API_KEY }}
+        run: |
+          MICRO=$(python3 ops/oracle/create_server.py ip); echo "::add-mask::$MICRO"
+          umask 077
+          ssh -i ~/.ssh/k -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 "ubuntu@$MICRO" "cat /opt/chessscout/prod.env" > /tmp/render.env
+          # the big server: deeper and faster reviews
+          sed -i -E '/^(ENGINE_DEPTH|ENGINE_THREADS|ENGINE_HASH_MB)=/d' /tmp/render.env
+          printf 'ENGINE_DEPTH=22\nENGINE_THREADS=3\nENGINE_HASH_MB=512\n' >> /tmp/render.env
+          echo "Copied $(wc -l < /tmp/render.env) settings from the live server."
       - name: Copy scripts
         if: inputs.step != 'check-render'
         run: |
@@ -106,6 +125,9 @@ jobs:
             deploy-lite)
               scp -q -i ~/.ssh/k /tmp/api-image.tar.gz "ubuntu@$HOST:/tmp/api-image.tar.gz"
               $SSH "bash /opt/chessscout/ops/run-lite.sh ${GITHUB_SHA::7}";;
+            golive) $SSH "bash /opt/chessscout/ops/golive.sh" 2>&1 | tail -3;;
+            stop-live) $SSH "docker stop chessscout-prod >/dev/null && echo 'Live app stopped.'";;
+            start-live) $SSH "docker start chessscout-prod >/dev/null && echo 'Live app started.'";;
             setup) $SSH "sudo bash /opt/chessscout/ops/01-setup.sh";;
             settings)
               scp -q -i ~/.ssh/k /tmp/render.env "ubuntu@$HOST:/tmp/render.env"
