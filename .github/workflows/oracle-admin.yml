@@ -15,7 +15,7 @@ on:
         description: Step to run
         required: true
         type: choice
-        options: [check-render, ip, diag, logs, caddy, email-from, stripe-secret, golive, stop-live, start-live, bridge, unbridge, check, setup-lite, settings-lite, deploy-lite, setup, settings, alerts, deploy-preview, deploy-prod, practice-migrate, refresh-preview, status]
+        options: [check-render, ip, diag, logs, caddy, email-from, stripe-secret, golive, stop-live, start-live, bridge, unbridge, db-owner-fix, restart, check, setup-lite, settings-lite, deploy-lite, setup, settings, alerts, deploy-preview, deploy-prod, practice-migrate, refresh-preview, status]
       server:
         description: Which server (micro = the small one live now, arm = the big ARM one)
         required: false
@@ -135,6 +135,8 @@ jobs:
               $SSH "sudo bash /opt/chessscout/ops/bridge.sh $P"
               sleep 3; echo -n "api.chessscout.net now answers: "; curl -s -o /dev/null -w '%{http_code}\n' -m 20 https://api.chessscout.net/api/healthz;;
             unbridge) $SSH "sudo bash /opt/chessscout/ops/caddy-lite.sh";;
+            db-owner-fix) $SSH "sudo bash /opt/chessscout/ops/db-owner-fix.sh && docker restart chessscout-prod >/dev/null && echo 'App restarted.'";;
+            restart) $SSH "docker restart chessscout-prod >/dev/null && echo 'App restarted.'";;
             golive) $SSH "bash /opt/chessscout/ops/golive.sh" 2>&1 | tail -3;;
             stop-live) $SSH "docker stop chessscout-prod >/dev/null && echo 'Live app stopped.'";;
             start-live) $SSH "docker start chessscout-prod >/dev/null && echo 'Live app started.'";;
