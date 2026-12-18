@@ -59,7 +59,7 @@ jobs:
           mkdir -p ~/.ssh && printf '%s' "$KEY" | python3 ops/oracle/pemfix.py > ~/.ssh/k && chmod 600 ~/.ssh/k
           R="ssh -i $HOME/.ssh/k -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 ubuntu@$A"
           T=$(openssl rand -hex 32); echo "::add-mask::$T"
-          $R "sudo -u postgres psql -d chessscout -qtA -v ON_ERROR_STOP=1" <<SQL >/dev/null
+          $R 'source /opt/chessscout/db.secret; psql "postgresql://chessscout:$DB_PASSWORD@127.0.0.1:5432/chessscout" -qtA -v ON_ERROR_STOP=1' <<SQL >/dev/null
           INSERT INTO sessions (sid, sess, expire) SELECT '$T', json_build_object('user', (to_jsonb(json_build_object('id', u.id, 'firstName', u.first_name, 'lastName', u.last_name, 'profileImageUrl', u.profile_image_url, 'chesscomUsername', u.chesscom_username, 'lichessUsername', u.lichess_username, 'scoutUsername', u.scout_username, 'isAdmin', true, 'inviteCode', u.invite_code, 'emailVerified', true)) || jsonb_build_object('email', u.email))), now() + interval '2 hours' FROM users u WHERE u.is_admin = true ORDER BY (SELECT count(*) FROM games g WHERE g.user_id = u.id) DESC LIMIT 1;
           SQL
           { echo "DESKTOP_SHOT_TOKEN=$T"; echo "SHOT_REMOTE=$R"; echo "ORACLE_SIGNED_IN=1"; } >> "$GITHUB_ENV"
@@ -105,7 +105,7 @@ jobs:
         if: always()
         run: |
           [ -n "$SHOT_DB" ] && [ -n "$DESKTOP_SHOT_TOKEN" ] && psql "$SHOT_DB" -qtA -c "DELETE FROM sessions WHERE sid = '$DESKTOP_SHOT_TOKEN'" >/dev/null && echo "Signed out." || true
-          [ -n "$SHOT_REMOTE" ] && [ -n "$DESKTOP_SHOT_TOKEN" ] && echo "DELETE FROM sessions WHERE sid = '$DESKTOP_SHOT_TOKEN';" | $SHOT_REMOTE "sudo -u postgres psql -d chessscout -qtA" >/dev/null && echo "Signed out." || true
+          [ -n "$SHOT_REMOTE" ] && [ -n "$DESKTOP_SHOT_TOKEN" ] && echo "DELETE FROM sessions WHERE sid = '$DESKTOP_SHOT_TOKEN';" | $SHOT_REMOTE 'source /opt/chessscout/db.secret; psql "postgresql://chessscout:$DB_PASSWORD@127.0.0.1:5432/chessscout" -qtA' >/dev/null && echo "Signed out." || true
           rm -f ~/.ssh/k
       - name: Encrypt and push
         run: |
