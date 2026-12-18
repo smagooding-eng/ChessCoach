@@ -701,8 +701,8 @@ export function LandingPage() {
       <main data-track-section="hero" className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col justify-center gap-3 px-4 pb-3 sm:px-8 lg:grid lg:grid-cols-2 lg:gap-12 lg:pb-6">
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }} className="lg:self-center">
           <TeacherApprovedBadge className="mb-3 sm:mb-4" />
-          <h1 className="font-black leading-[1.04] tracking-tight text-[clamp(2.1rem,11vw,3.2rem)] sm:text-[3.8rem] lg:text-[5rem]" style={{ color: TEXT, fontFamily: "Georgia, 'Times New Roman', serif" }}>
-            {t('Play.')}<br />
+          <h1 className="font-black leading-[1.04] tracking-tight text-[clamp(2.1rem,11vw,3.2rem)] sm:text-[3.8rem] lg:text-[4.4rem] xl:text-[4.8rem]" style={{ color: TEXT, fontFamily: "Georgia, 'Times New Roman', serif" }}>
+            {t('Play.')}<br className="lg:hidden" /><span className="hidden lg:inline"> </span>
             {t('Scout.')}<br />
             <span className="relative inline-block">
               <span style={{ color: G }}>{t('Improve.')}</span>
@@ -750,7 +750,7 @@ export function LandingPage() {
           <GooglePlayBadge height={44} className="mt-3" />
         </motion.div>
 
-        <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.12 }} className="lg:self-end">
+        <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.12 }} className="lg:self-center lg:pt-10">
           <PersonalAnalysisCard />
         </motion.div>
       </main>

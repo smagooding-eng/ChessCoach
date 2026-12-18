@@ -702,3 +702,16 @@ html.cs-photo :not(.cs-photo-backdrop-img):not(.cs-keep-img):is([style*="chesssc
   .cs-split-main .cs-board-fit { max-width: min(var(--board-max, 100%), max(320px, calc(100dvh - 200px))) !important; }
 }
 @media (min-width: 640px) { .cs-cta.cs-cta-fit { display: inline-flex; width: auto; padding: 0 1.75rem; } }
+
+
+/* ═══ Desktop layout (1024px and up only; phones, tablets and the Android app are untouched) ═══
+   Solid chrome, a calmer backdrop behind the photo look, and a two-column page
+   style (.cs-desk-cols) so pages use the width instead of one thin column. */
+@media (min-width: 1024px) {
+  .cs-desk-side, .cs-desk-top { background: #0B1314 !important; backdrop-filter: none !important; }
+  html.cs-photo .cs-photo-backdrop-shade { background: rgba(5,10,11, calc(var(--photo-shade, .5) + .32)); }
+  .cs-desk-cols { max-width: 1160px !important; columns: 2; column-gap: 18px; }
+  .cs-desk-cols > * { break-inside: avoid; margin-top: 0 !important; margin-bottom: 18px !important; }
+  .cs-desk-cols > .cs-desk-span { column-span: all; }
+  .cs-desk-wide { max-width: 1160px !important; }
+}

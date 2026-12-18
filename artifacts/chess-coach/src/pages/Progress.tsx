@@ -61,8 +61,8 @@ export default function ProgressPage() {
 
   const card = { background: PANEL };
   return (
-    <div className="mx-auto w-full max-w-[680px] space-y-4 px-4 pb-28 pt-3" style={{ color: '#F5F7F6' }}>
-      <RedesignHeader dense title="Progress" backHref="/" />
+    <div className="cs-desk-cols mx-auto w-full max-w-[680px] space-y-4 px-4 pb-28 pt-3" style={{ color: '#F5F7F6' }}>
+      <div className="cs-desk-span"><RedesignHeader dense title="Progress" backHref="/" /></div>
 
       {/* Daily Scout */}
       <div className="flex items-center gap-3 rounded-[14px] p-3.5" style={card}>

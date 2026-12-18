@@ -154,7 +154,7 @@ function SidebarLink({ item, isActive }: { item: typeof ALL_NAV[0]; isActive: bo
   return (
     <Link href={item.href} className="block">
       <div className={cn(
-        "cs-side-link relative flex items-center gap-2.5 px-3 py-2 rounded-xl transition-all duration-150 cursor-pointer text-[13px] font-semibold",
+        "cs-side-link relative flex items-center gap-2.5 px-3 py-2 rounded-xl transition-all duration-150 cursor-pointer text-[13px] lg:text-[14px] font-semibold",
       )} style={{
         background: isActive ? 'rgba(255,255,255,0.07)' : 'transparent',
         color: isActive ? TEXT_LIGHT : TEXT_MUTED,
@@ -412,7 +412,7 @@ export function Layout({ children, fullscreen }: { children: React.ReactNode; fu
   return (
     <div className="min-h-screen flex flex-col md:flex-row" style={{ background: BG_DARK }}>
       <LiveGameReturn />
-      <aside className="hidden md:flex w-52 h-screen sticky top-0 z-40 flex-col" style={{ background: BG_SIDEBAR, borderRight: `1px solid ${BORDER_COLOR}` }}>
+      <aside className="cs-desk-side hidden md:flex w-52 lg:w-60 h-screen sticky top-0 z-40 flex-col" style={{ background: BG_SIDEBAR, borderRight: `1px solid ${BORDER_COLOR}` }}>
         <div className="px-4 pt-4 pb-3 flex items-center gap-2" style={{ borderBottom: `1px solid ${BORDER_COLOR}` }}>
           <img src={`${import.meta.env.BASE_URL}images/logo.svg`} alt="ChessScout.net" className="w-7 h-7 object-contain" />
           <h1 className="text-base font-black text-gradient">ChessScout.net</h1>
@@ -578,8 +578,28 @@ export function Layout({ children, fullscreen }: { children: React.ReactNode; fu
       </header>
       )}
 
-      <main ref={mainRef} className="flex-1 min-h-screen overflow-x-hidden pb-20 md:pb-6 md:px-5 md:pt-5">
-        <div className={`md:mx-auto ${redesign ? 'md:max-w-[1280px]' : 'md:max-w-5xl'}`}>
+      <main ref={mainRef} className="flex-1 min-h-screen overflow-x-hidden pb-20 md:pb-6 md:px-5 md:pt-5 lg:px-8 lg:pt-0">
+        {/* Desktop top bar (1024px and up): search, notifications, account. Phones keep their own header. */}
+        <div className="cs-desk-top hidden lg:flex sticky top-0 z-30 -mx-8 mb-5 h-[60px] items-center gap-3 px-8" style={{ background: BG_SIDEBAR, borderBottom: `1px solid ${BORDER_COLOR}` }}>
+          <Link href="/lookup" className="flex h-10 w-full max-w-[440px] items-center gap-2.5 rounded-xl px-3.5 text-[14px] transition-colors hover:bg-white/[.07]" style={{ background: 'rgba(255,255,255,.045)', border: `1px solid ${BORDER_COLOR}`, color: TEXT_MUTED }}>
+            <Search className="h-4 w-4 shrink-0" /> Look up a player or game
+          </Link>
+          <div className="ml-auto flex items-center gap-2">
+            {freePlan && location !== '/welcome' && (
+              <Link href="/subscription" className="flex h-10 items-center gap-2 rounded-xl px-3.5 text-[13.5px] font-extrabold transition-colors hover:bg-white/[.07]" style={{ border: `1px solid ${BORDER_COLOR}`, color: '#F2C560' }}>
+                <Crown className="h-4 w-4" /> Go Pro
+              </Link>
+            )}
+            <Link href="/notifications" className="relative grid h-10 w-10 place-items-center rounded-xl transition-colors hover:bg-white/[.07]" style={{ color: TEXT_LIGHT }} aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : 'Notifications'}>
+              <BellIcon className="h-5 w-5" />
+              {unreadCount > 0 && <span className="absolute right-1 top-1 grid min-w-[17px] h-[17px] place-items-center rounded-full px-1 text-[10px] font-black" style={{ background: '#FF5058', color: '#fff' }}>{unreadCount > 9 ? '9+' : unreadCount}</span>}
+            </Link>
+            <Link href="/settings" className="grid h-10 w-10 place-items-center rounded-xl transition-colors hover:bg-white/[.07]" style={{ color: TEXT_LIGHT }} aria-label="Settings">
+              <Settings className="h-5 w-5" />
+            </Link>
+          </div>
+        </div>
+        <div className={`md:mx-auto ${redesign ? 'md:max-w-[1280px] lg:max-w-[1360px]' : 'md:max-w-5xl lg:max-w-[1200px]'}`}>
           {layoutAuthUser && !layoutAuthUser.chesscomUsername && !layoutAuthUser.lichessUsername && !layoutAuthUser.scoutUsername && location !== '/welcome' && (
             // Using the app before linking: offer it, without getting in the way
             <Link href="/welcome" className="mx-3 mt-3 mb-1 flex items-center gap-3 rounded-[14px] px-3.5 py-2.5 md:mx-0 md:mt-0 md:mb-3"
