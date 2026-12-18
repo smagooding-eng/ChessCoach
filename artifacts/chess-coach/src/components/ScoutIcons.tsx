@@ -115,7 +115,20 @@ const D: Record<string, (g: G, id: string) => React.ReactNode> = {
     <path d="M11 25h20M11 30h20M11 35h13" stroke="#A89C78" strokeWidth="1.8" strokeLinecap="round" />
   </>,
   tactics: (g) => swords(g),
-  endgames: (g) => king(g, 'silver'),
+  endgames: (g) => <>
+    <rect x="3" y="38" width="42" height="7" rx="2.2" fill={g('dark')} stroke={E} strokeWidth=".7" />
+    {[0, 1, 2, 3, 4, 5].map((i) => <rect key={i} x={4.5 + i * 6.6} y="39.3" width="3.3" height="4.4" rx=".6" fill={g('ivory')} opacity=".85" />)}
+    <path d="M18.5 3.5h2.6v2.6h2.6v2.6h-2.6v2.6h-2.6V8.7h-2.6V6.1h2.6z" fill={g('gold')} stroke={E} strokeWidth=".5" />
+    <path d="M11.5 18.5c0-3.8 3.6-6.6 8.3-6.6s8.3 2.8 8.3 6.6c0 2.6-1.8 4.4-3.1 5.7h-10.4c-1.3-1.3-3.1-3.1-3.1-5.7z" fill={g('silver')} stroke={E} strokeWidth=".8" />
+    <rect x="13.3" y="23.6" width="13" height="3" rx="1.1" fill={g('gold')} stroke={E} strokeWidth=".5" />
+    <path d="M13.2 37.5l2.2-10.6h8.8l2.2 10.6z" fill={g('silver')} stroke={E} strokeWidth=".8" />
+    <rect x="10.5" y="35.5" width="18.6" height="3.6" rx="1.4" fill={g('silver')} stroke={E} strokeWidth=".7" />
+    <circle cx="35" cy="22.5" r="4.4" fill={g('gold')} stroke={E} strokeWidth=".7" />
+    <rect x="30.8" y="27" width="8.4" height="2.4" rx="1" fill={g('gold')} stroke={E} strokeWidth=".5" />
+    <path d="M30 37.5c.6-4.6 2.2-7.6 5-8.4 2.8.8 4.4 3.8 5 8.4z" fill={g('gold')} stroke={E} strokeWidth=".7" />
+    <rect x="28.4" y="35.6" width="13.2" height="3.4" rx="1.3" fill={g('gold')} stroke={E} strokeWidth=".6" />
+    <path d="M14.6 16.4c.9-1.9 2.8-2.9 5-3M33 20.6a2.6 2.6 0 0 1 2.2-1.6" stroke={HL} strokeWidth="1.4" fill="none" strokeLinecap="round" />
+  </>,
   progress: (g) => bars(g),
   'report-card': (g) => <>
     <rect x="8" y="5" width="32" height="38" rx="3.5" fill={g('ivory')} stroke={E} strokeWidth=".8" />
@@ -123,9 +136,16 @@ const D: Record<string, (g: G, id: string) => React.ReactNode> = {
     <rect x="13" y="28" width="5" height="10" rx="1" fill={g('green')} /><rect x="21.5" y="22" width="5" height="16" rx="1" fill={g('green')} /><rect x="30" y="16" width="5" height="22" rx="1" fill={g('gold')} />
     <path d="M13 14h14" stroke="#A89C78" strokeWidth="2" strokeLinecap="round" />
   </>,
-  puzzles: (g) => <>
-    <path d="M7 15h9a4.5 4.5 0 1 1 9 0h9v9a4.5 4.5 0 1 1 0 9v9H7z" fill={g('gold')} stroke={E} strokeWidth=".9" strokeLinejoin="round" />
-    <path d="M10 19v19" stroke={HL} strokeWidth="1.8" strokeLinecap="round" /><path d="M18.5 12.5a3 3 0 0 1 4.5-1" stroke={HL} strokeWidth="1.4" fill="none" strokeLinecap="round" />
+  puzzles: (g, id) => <>
+    <defs><clipPath id={`${id}-jig`}><path d="M6 14h9.5a4.8 4.8 0 1 1 9.6 0H34.5v9.5a4.8 4.8 0 1 1 0 9.6V42.5H6z" /></clipPath></defs>
+    <g clipPath={`url(#${id}-jig)`}>
+      <rect x="4" y="8" width="38" height="36" fill={g('ivory')} />
+      {Array.from({ length: 25 }, (_, i) => { const r = Math.floor(i / 5), c = i % 5; return (r + c) % 2 ? null : <rect key={i} x={6 + c * 7.4} y={7 + r * 7.4} width="7.4" height="7.4" fill={g('green')} />; })}
+      <path d="M6 14h28v6H6z" fill="#fff" opacity=".18" />
+    </g>
+    <path d="M6 14h9.5a4.8 4.8 0 1 1 9.6 0H34.5v9.5a4.8 4.8 0 1 1 0 9.6V42.5H6z" fill="none" stroke={g('gold')} strokeWidth="2.4" strokeLinejoin="round" />
+    <path d="M6 14h9.5a4.8 4.8 0 1 1 9.6 0H34.5v9.5a4.8 4.8 0 1 1 0 9.6V42.5H6z" fill="none" stroke={E} strokeWidth=".7" strokeLinejoin="round" />
+    <path d="M17.6 10.6a3.2 3.2 0 0 1 4.6-1.4M9 18v20" stroke={HL} strokeWidth="1.5" fill="none" strokeLinecap="round" />
   </>,
   'quick-puzzles': (g) => <>
     <path d="M27 3L9 27h12l-4 18 22-26H27z" fill={g('gold')} stroke={E} strokeWidth=".9" strokeLinejoin="round" />
@@ -279,7 +299,18 @@ const D: Record<string, (g: G, id: string) => React.ReactNode> = {
     <circle cx="24" cy="27" r="2.4" fill={g('gold')} />
   </>,
   'bot-of-month': (g) => knight(g, 'gold'),
-  'recent-games': (g) => knight(g, 'silver'),
+  'recent-games': (g) => <>
+    <rect x="13" y="4" width="29" height="34" rx="3.2" fill={g('silver')} stroke={E} strokeWidth=".7" />
+    <rect x="6" y="9" width="30" height="35" rx="3.4" fill={g('ivory')} stroke={E} strokeWidth=".8" />
+    <rect x="10" y="13" width="13" height="13" rx="1.4" fill={g('ivory')} stroke={E} strokeWidth=".6" />
+    {Array.from({ length: 9 }, (_, i) => { const r = Math.floor(i / 3), c = i % 3; return (r + c) % 2 ? null : <rect key={i} x={10.4 + c * 4.07} y={13.4 + r * 4.07} width="4.07" height="4.07" fill={g('green')} />; })}
+    <rect x="26" y="14" width="6.5" height="3.4" rx="1.2" fill={g('green')} />
+    <path d="M26 21.5h6M26 25h4.5" stroke="#A89C78" strokeWidth="1.6" strokeLinecap="round" />
+    <path d="M10.5 31h21M10.5 35h21M10.5 39h13" stroke="#A89C78" strokeWidth="1.6" strokeLinecap="round" />
+    <circle cx="33.5" cy="38.5" r="5.2" fill={g('gold')} stroke={E} strokeWidth=".7" />
+    <path d="M31.2 38.6l1.6 1.6 3.1-3.3" stroke="#fff" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M9 12.5v8" stroke={HL} strokeWidth="1.4" strokeLinecap="round" />
+  </>,
   maintenance: (g) => <>
     {[30, 21, 12].map((y, i) => <g key={y}><ellipse cx="24" cy={y + 6} rx="16" ry="5" fill={g('gold')} stroke={E} strokeWidth=".7" /><rect x="8" y={y} width="32" height="6" fill={g('gold')} /><ellipse cx="24" cy={y} rx="16" ry="5" fill={i === 2 ? g('ivory') : g('gold')} stroke={E} strokeWidth=".7" /></g>)}
     <path d="M12 16v4M12 25v4M12 34v4" stroke={HL} strokeWidth="1.5" strokeLinecap="round" />
