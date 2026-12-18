@@ -33,7 +33,7 @@ router.get("/admin/studio/render/status", requireAdmin, (_req: Request, res: Res
 
 // Start one: { source, queue?, title?, prefs }.
 router.post("/admin/studio/render", requireAdmin, async (req: Request, res: Response) => {
-  if (!GH) { res.status(503).json({ error: "MP4 downloads aren't set up yet: add GH_RENDER_TOKEN on Render (see the Studio note)." }); return; }
+  if (!GH) { res.status(503).json({ error: "MP4 downloads aren't set up yet: add GH_RENDER_TOKEN to the server settings (see the Studio note)." }); return; }
   const { source, queue, title, prefs, fileName } = req.body ?? {};
   if (!source || typeof source !== "object") { res.status(400).json({ error: "Nothing to render" }); return; }
   try {

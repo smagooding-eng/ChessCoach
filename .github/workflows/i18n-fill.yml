@@ -1,7 +1,7 @@
 name: Fill missing translations
 
 # Finds on-screen English text that the app's translation dictionaries don't have
-# yet, translates it (OpenAI key from Render) and commits the dictionaries to the
+# yet, translates it (OpenAI key from the live server) and commits the dictionaries to the
 # branch it ran on. Existing translations are never changed.
 
 on:
@@ -21,19 +21,22 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - name: Get the OpenAI key
-        env: { RK: "${{ secrets.RENDER_API_KEY }}" }
+      - name: Get the OpenAI key (from the live server's settings)
+        env:
+          OCI_CONFIG: ${{ secrets.OCI_CONFIG }}
+          OCI_API_KEY: ${{ secrets.OCI_API_KEY }}
+          KEY: ${{ secrets.ORACLE_ADMIN_KEY }}
         run: |
-          H=(-H "Authorization: Bearer $RK" -H "Accept: application/json")
-          SID=$(curl -fsS "${H[@]}" "https://api.render.com/v1/services?name=chesscoach-api&limit=1" | jq -r '.[0].service.id')
-          ALL=$(curl -fsS "${H[@]}" "https://api.render.com/v1/services/$SID/env-vars?limit=100" | jq -c '[.[].envVar]')
-          for G in $(curl -fsS "${H[@]}" "https://api.render.com/v1/env-groups?limit=100" | jq -r --arg s "$SID" '.[] | (.envGroup // .) | select([.serviceLinks[]?.id] | index($s)) | .id'); do
-            ALL=$(jq -c -n --argjson a "$ALL" --argjson b "$(curl -fsS "${H[@]}" "https://api.render.com/v1/env-groups/$G" | jq -c '.envVars // []')" '$a + $b')
-          done
-          get() { echo "$ALL" | jq -r --arg k "$1" '[.[] | select(.key==$k) | .value][0] // empty'; }
+          pip install -q oci cryptography >/dev/null
+          A=$(SERVER_NAME=ChessScout-ARM python3 ops/oracle/create_server.py ip); [ -n "$A" ] || { echo "No server"; exit 1; }; echo "::add-mask::$A"
+          mkdir -p ~/.ssh && printf '%s' "$KEY" | python3 ops/oracle/pemfix.py > ~/.ssh/k && chmod 600 ~/.ssh/k
+          ssh -i ~/.ssh/k -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 ubuntu@$A 'grep -E "^(OPENAI_API_KEY|AI_INTEGRATIONS_OPENAI_API_KEY|AI_INTEGRATIONS_OPENAI_BASE_URL)=" /opt/chessscout/prod.env' > /tmp/k.env
+          rm -f ~/.ssh/k
+          get() { grep -E "^$1=" /tmp/k.env | head -1 | cut -d= -f2-; }
           K=$(get OPENAI_API_KEY); BASE=""
           if [ -z "$K" ]; then K=$(get AI_INTEGRATIONS_OPENAI_API_KEY); BASE=$(get AI_INTEGRATIONS_OPENAI_BASE_URL); fi
-          [ -n "$K" ] || { echo "No OpenAI key on Render (keys there: $(echo "$ALL" | jq -r '[.[].key] | join(", ")'))"; exit 1; }
+          rm -f /tmp/k.env
+          [ -n "$K" ] || { echo "No OpenAI key in the server's settings"; exit 1; }
           echo "::add-mask::$K"
           echo "OPENAI_API_KEY=$K" >> "$GITHUB_ENV"
           [ -n "$BASE" ] && echo "OPENAI_BASE_URL=$BASE" >> "$GITHUB_ENV"
