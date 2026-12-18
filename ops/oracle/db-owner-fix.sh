@@ -4,23 +4,26 @@
 set -euo pipefail
 cd "$(dirname "$0")"; source ./server.conf
 for DB in "$DB_PROD" "$DB_PREVIEW"; do
-  sudo -u postgres psql -v ON_ERROR_STOP=1 -q -d "$DB" <<SQL 2>/dev/null || { echo "$DB: skipped"; continue; }
+  sudo -u postgres psql -v ON_ERROR_STOP=1 -q -d "$DB" 2>&1 <<SQL | grep -E "NOTICE|ERROR" | cut -c1-160
+  [ $? = 0 ] || { echo "$DB: failed"; continue; }
 DO \$\$
-DECLARE s text; r record;
+DECLARE s text; r record; n int := 0; bad int := 0;
 BEGIN
   FOR s IN SELECT nspname FROM pg_namespace WHERE nspname NOT LIKE 'pg\_%' AND nspname <> 'information_schema' LOOP
-    EXECUTE format('ALTER SCHEMA %I OWNER TO $DB_USER', s);
+    BEGIN EXECUTE format('ALTER SCHEMA %I OWNER TO $DB_USER', s); EXCEPTION WHEN others THEN bad := bad + 1; END;
     FOR r IN SELECT c.relname, c.relkind FROM pg_class c WHERE c.relnamespace = s::regnamespace AND c.relkind IN ('r','p','v','m','S','f') LOOP
-      EXECUTE format('ALTER %s %I.%I OWNER TO $DB_USER',
-        CASE r.relkind WHEN 'v' THEN 'VIEW' WHEN 'm' THEN 'MATERIALIZED VIEW' WHEN 'S' THEN 'SEQUENCE' WHEN 'f' THEN 'FOREIGN TABLE' ELSE 'TABLE' END, s, r.relname);
+      BEGIN EXECUTE format('ALTER %s %I.%I OWNER TO $DB_USER',
+        CASE r.relkind WHEN 'v' THEN 'VIEW' WHEN 'm' THEN 'MATERIALIZED VIEW' WHEN 'S' THEN 'SEQUENCE' WHEN 'f' THEN 'FOREIGN TABLE' ELSE 'TABLE' END, s, r.relname); n := n + 1;
+      EXCEPTION WHEN others THEN bad := bad + 1; END;
     END LOOP;
     FOR r IN SELECT p.oid::regprocedure AS f FROM pg_proc p WHERE p.pronamespace = s::regnamespace LOOP
-      EXECUTE format('ALTER ROUTINE %s OWNER TO $DB_USER', r.f);
+      BEGIN EXECUTE format('ALTER ROUTINE %s OWNER TO $DB_USER', r.f); EXCEPTION WHEN others THEN bad := bad + 1; END;
     END LOOP;
     FOR r IN SELECT t.typname FROM pg_type t WHERE t.typnamespace = s::regnamespace AND t.typtype IN ('e','d','c') AND NOT EXISTS (SELECT 1 FROM pg_class c WHERE c.reltype = t.oid) LOOP
-      EXECUTE format('ALTER TYPE %I.%I OWNER TO $DB_USER', s, r.typname);
+      BEGIN EXECUTE format('ALTER TYPE %I.%I OWNER TO $DB_USER', s, r.typname); EXCEPTION WHEN others THEN bad := bad + 1; END;
     END LOOP;
   END LOOP;
+  RAISE NOTICE 'tables etc. moved: %, skipped: %', n, bad;
 END \$\$;
 SQL
   echo "$DB: owner fixed"
