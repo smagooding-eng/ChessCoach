@@ -49,7 +49,8 @@ const QUALITY_TO_TONE: Record<string, AICoachTone> = {
 };
 
 type GameResult = 'playing' | 'win' | 'loss' | 'draw';
-type MoveRecord = { san: string; fen: string; fenBefore: string; color: 'w' | 'b'; analysis: MoveAnalysisResult | null };
+// pending: the quick estimate, held back until Stockfish grades the move (so the grade shown never flips)
+type MoveRecord = { san: string; fen: string; fenBefore: string; color: 'w' | 'b'; analysis: MoveAnalysisResult | null; pending?: MoveAnalysisResult | null };
 
 // ── Saved bot games ──────────────────────────────────────────────────────
 // Each bot keeps its unfinished game on this device, so closing the app or
@@ -434,13 +435,20 @@ function GameView({ bot, onBack, startFen, startColor, isOnboarding }: { bot: Bo
   const deferAnalysis = useCallback((fenBefore: string, san: string, idx: number) => {
     const run = () => {
       const analysis = analyzeMoveQuality(fenBefore, san);
-      setMoves(prev => prev.map((m, i) => i === idx ? { ...m, analysis } : m));
-      // then the real Stockfish grade from the device engine replaces the quick estimate
-      if (!engineSupported()) return;
+      // Without the device engine the quick estimate is the grade. With it, the estimate waits
+      // (hidden) for Stockfish, so the board never shows one grade and then another; it's
+      // only shown if Stockfish fails or takes over 4 seconds.
+      if (!engineSupported()) { setMoves(prev => prev.map((m, i) => i === idx ? { ...m, analysis } : m)); return; }
+      setMoves(prev => prev.map((m, i) => i === idx ? { ...m, pending: analysis } : m));
+      const reveal = () => setMoves(prev => prev.map((m, i) => (i === idx && m.san === san && !m.analysis && m.pending) ? { ...m, analysis: m.pending, pending: null } : m));
+      const fallback = window.setTimeout(reveal, 4000);
       void gradeMove(fenBefore, san).then((g) => {
-        if (!g) return;
-        setMoves(prev => prev.map((m, i) => {
-          if (i !== idx || !m.analysis || m.san !== san) return m;
+        window.clearTimeout(fallback);
+        if (!g) { reveal(); return; }
+        setMoves(prev => prev.map((m0, i) => {
+          if (i !== idx || m0.san !== san) return m0;
+          const m = m0.analysis ? m0 : { ...m0, analysis: m0.pending ?? null, pending: null };
+          if (!m.analysis) return m0;
           const keepSpecial = (m.analysis.quality === 'brilliant' || m.analysis.quality === 'great' || m.analysis.quality === 'book')
             && (g.quality === 'best' || g.quality === 'excellent');
           const quality = keepSpecial ? m.analysis.quality : g.quality;
