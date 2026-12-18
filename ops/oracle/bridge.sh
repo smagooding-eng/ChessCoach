@@ -12,8 +12,7 @@ cat > /etc/caddy/Caddyfile <<CADDY
 $API_DOMAIN {
   encode zstd gzip
   reverse_proxy http://$T:80 {
-    header_up Host $API_DOMAIN
-    header_up X-Bridge 1
+    header_up Host {upstream_hostport}
     lb_try_duration 15s
   }
 }

@@ -13,6 +13,8 @@ http://$IP {
   handle @inside {
     reverse_proxy 127.0.0.1:$PROD_PORT {
       header_up Host $API_DOMAIN
+      header_up X-Forwarded-Proto https
+      header_up X-Forwarded-For {http.request.header.X-Forwarded-For}
     }
   }
   respond 403
