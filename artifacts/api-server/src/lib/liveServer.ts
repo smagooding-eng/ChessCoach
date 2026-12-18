@@ -2,6 +2,7 @@
 // Supports two modes: 'casual' (no rating change) and 'ranked' (Glicko-2 update).
 
 import { openingFromMoves } from "./openingName";
+import { awardGameBadges } from "./badges";
 import type { Server as HttpServer, IncomingMessage } from 'http';
 import { WebSocketServer, WebSocket } from 'ws';
 import { Chess } from 'chess.js';
@@ -627,6 +628,14 @@ async function persistFinishedGame(g: LiveGame) {
     `);
   } catch (e) {
     logger.warn({ e, gameId: g.id }, 'failed to persist live_games row');
+  }
+
+  // Badges from this game (its opening, tactics played): each member's new ones are shown on
+  // the game-over screen (GET /me/badges/game?source=live:ID).
+  for (const [side, pl] of [['w', g.white], ['b', g.black]] as const) {
+    if (pl.kind !== 'human' || !pl.userId) continue;
+    const res = g.result === 'draw' ? 'draw' : (g.result === 'white') === (side === 'w') ? 'win' : 'loss';
+    void awardGameBadges(pl.userId, pgn, side, res, `live:${g.id}`);
   }
 
   // Dual-write per human player into the unified games table so it appears in Dashboard/Games/Review.

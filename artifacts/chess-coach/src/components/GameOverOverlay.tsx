@@ -293,7 +293,7 @@ export function GameOverOverlay({
     <div key={gameKey} className={`go-scrim go-${outcome} absolute inset-0 flex items-center justify-center rounded-[10px] p-4`}
       style={{ background: 'rgba(0,0,0,.55)' }}>
       <style>{GO_CSS}</style>
-      <div className="go-card relative w-full max-w-[310px] overflow-hidden rounded-[20px] text-center"
+      <div className="go-card relative max-h-full w-full max-w-[310px] overflow-x-hidden overflow-y-auto rounded-[20px] text-center"
         style={{ background: 'linear-gradient(180deg, #141413 0%, #0c0c0b 100%)', border: '1px solid rgba(255,255,255,.09)', boxShadow: '0 30px 60px -20px rgba(0,0,0,.85)' }}>
         <button type="button" onClick={() => setClosed(true)} aria-label="Close"
           className="absolute right-2.5 top-2.5 z-10 rounded-full p-1.5" style={{ color: 'rgba(255,255,255,.75)', background: 'rgba(255,255,255,.07)' }}>

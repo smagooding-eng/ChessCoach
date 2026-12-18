@@ -1,3 +1,4 @@
+import { FeatureUsagePanel } from '@/components/admin/FeatureUsagePanel';
 import { BacklinkGapPanel } from '@/components/admin/BacklinkGapPanel';
 import { FreeAiPanel } from '@/components/admin/FreeAiPanel';
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
@@ -911,6 +912,7 @@ export function Admin() {
 
       {activeTab === 'engagement' && (
         <>
+          <FeatureUsagePanel />
           <GamesPlayedPanel />
           <QuickReviewsPanel />
           <UserActivityPanel />

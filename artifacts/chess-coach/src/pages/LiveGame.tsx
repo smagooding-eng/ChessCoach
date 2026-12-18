@@ -11,6 +11,7 @@ import { Flag, Undo2, ArrowLeft, Trophy, Clock, Handshake, X, WifiOff, BookOpen,
 import { apiFetch } from '@/lib/api';
 import { useMoveBrowser, positionsFromSan } from '@/hooks/use-move-browser';
 import { MoveBrowserBar } from '@/components/MoveBrowserBar';
+import { GameBadges } from '@/components/badges/GameBadges';
 import { GameOverOverlay, OverlayButton, describeEnding } from '@/components/GameOverOverlay';
 import { useLocation } from 'wouter';
 
@@ -211,7 +212,7 @@ export function LiveGame({ live, onLeave }: { live: ReturnType<typeof useLivePla
   const finished = game.status === 'finished' && endShown;
   const youWonGame = (game.result === 'white' && youAreWhite) || (game.result === 'black' && !youAreWhite);
   const outcome: 'win' | 'loss' | 'draw' = game.result === 'draw' ? 'draw' : youWonGame ? 'win' : 'loss';
-  const myRatingDelta = game.mode === 'ranked' ? (youAreWhite ? game.ratingDelta?.white : game.ratingDelta?.black) : null;
+  const myRatingDelta = (youAreWhite ? game.ratingDelta?.white : game.ratingDelta?.black) || null;
   const opponentIsBot = (youAreWhite ? game.black : game.white).isBot;
   const rematchAskedByOpp = finished && !!game.rematchFrom && game.rematchFrom !== color;
   const rematchAskedByMe = finished && game.rematchFrom === color;
@@ -260,6 +261,7 @@ export function LiveGame({ live, onLeave }: { live: ReturnType<typeof useLivePla
           <p className="text-sm font-bold" style={{ color: TEXT_LIGHT }}>{opponentIsBot ? 'The bot' : 'Your opponent'} wants a rematch!</p>
         )}
         {notice && <p className="text-xs font-bold" style={{ color: '#ec6b6b' }}>{notice}</p>}
+        <GameBadges source={`live:${game.id}`} className="mx-auto max-w-[360px]" />
         <div className="mx-auto flex max-w-[320px] flex-col gap-2">{rematchButtons}{addFriendButton}</div>
         {youWon && !opponentIsBot && <RatePlayCard moment="Great win!" />}
         {(youWon || draw) && (
@@ -406,6 +408,7 @@ export function LiveGame({ live, onLeave }: { live: ReturnType<typeof useLivePla
             checkmate={game.termination === 'checkmate'}
             delayMs={game.termination === 'checkmate' ? 1000 : 0}
             actions={<>
+              <GameBadges source={`live:${game.id}`} className="w-full" max={3} />
               {rematchAskedByOpp && <p className="text-[13px] font-bold" style={{ color: '#EDEDED' }}>{opponentIsBot ? 'The bot' : 'Your opponent'} wants a rematch!</p>}
               {notice && <p className="text-[12px] font-bold" style={{ color: '#ec6b6b' }}>{notice}</p>}
               {rematchButtons}

@@ -5,6 +5,7 @@
 //
 // A step is started from the path (startStep); the page it opens reports what you did
 // (pathEvent) and the step completes when the goal is reached.
+import { fe } from '@/lib/featureEvents';
 import { BOTS, type BotConfig } from '@/lib/chess-bot';
 import { MOTIFS, type Motif } from '@/lib/tactics';
 import { LEVEL_CONTENT, type LevelContent } from '@/lib/learnPathContent';
@@ -91,6 +92,7 @@ export function stepOpen(s: PathState, l: Level, i: number) {
 /** Kept for the pages that call it; the path now always works on the step you're on. */
 export function startStep(step: Step) {
   markPathStarted();
+  fe('path', 'step_start', step.key);
   // a bot game counts for the path (and gets reviewed) only when it was started from the path
   if (step.kind === 'bot') { try { localStorage.setItem(PATH_BOT, JSON.stringify({ bot: step.target, at: Date.now() })); } catch { /* */ } }
 }

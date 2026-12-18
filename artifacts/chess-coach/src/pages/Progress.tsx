@@ -44,7 +44,7 @@ function Radar({ now, start }: { now: Skills; start: Skills | null }) {
   );
 }
 
-type Badge = { id: string; name: string; desc: string; icon: string; progress: number; need: number; earned: boolean };
+type Badge = { id: string; name: string; desc: string; icon: string; kind?: string; earnedAt?: string; earned: boolean };
 
 export default function ProgressPage() {
   const { authUser } = useUser();
@@ -109,20 +109,32 @@ export default function ProgressPage() {
           </>}
       </div>
 
-      {/* Badges */}
-      <div className="rounded-[14px] p-3.5" style={card}>
-        <b className="mb-2 flex items-center gap-2 text-[16px] font-black"><AppIcon name="badges" size={24} />Badges</b>
-        {!badges ? <div className="grid place-items-center py-8"><Loader2 className="animate-spin" style={{ color: MUTED }} /></div> : (
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-            {badges.map((b) => (
-              <div key={b.id} className="flex flex-col items-center rounded-[12px] px-1.5 py-2.5 text-center" style={{ background: PANEL2, opacity: b.earned ? 1 : 0.55 }} title={b.desc}>
-                <AppIcon name={b.icon} size={30} style={{ filter: b.earned ? undefined : 'grayscale(1)' }} />
-                <b className="mt-1 text-[11.5px] leading-tight">{b.name}</b>
-                <span className="mt-0.5 text-[10.5px]" style={{ color: MUTED }}>{b.earned ? 'Earned' : `${b.progress}/${b.need}`}</span>
+      {/* Badges: only the ones earned (each once), grouped */}
+      <div id="badges" className="rounded-[14px] p-3.5" style={card}>
+        <div className="mb-2 flex items-center justify-between">
+          <b className="flex items-center gap-2 text-[16px] font-black"><AppIcon name="badges" size={24} />Badges</b>
+          {badges && badges.length > 0 && <span className="text-[12px] font-bold" style={{ color: MUTED }}>{badges.length} earned</span>}
+        </div>
+        {!badges ? <div className="grid place-items-center py-8"><Loader2 className="animate-spin" style={{ color: MUTED }} /></div>
+          : !badges.length ? <p className="py-4 text-center text-[13px]" style={{ color: MUTED }}>Play, solve and review to earn your first badge. Openings you play and tactics you pull off in a game earn badges too.</p>
+          : ([['progress', 'Milestones'], ['opening', 'Openings played'], ['tactic', 'Tactics & mates']] as const).map(([k, title]) => {
+            const list = badges.filter((b) => (b.kind ?? 'progress') === k);
+            if (!list.length) return null;
+            return (
+              <div key={k} className="mt-2 first:mt-0">
+                <p className="mb-1.5 text-[11px] font-black uppercase tracking-[.12em]" style={{ color: MUTED }}>{title} · {list.length}</p>
+                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                  {list.map((b) => (
+                    <div key={b.id} className="flex flex-col items-center rounded-[12px] px-1.5 py-2.5 text-center" style={{ background: PANEL2 }} title={b.desc}>
+                      <AppIcon name={b.icon} size={30} />
+                      <b className="mt-1 text-[11.5px] leading-tight">{b.name}</b>
+                      <span className="mt-0.5 text-[10.5px] leading-tight" style={{ color: MUTED }}>{b.earnedAt ? new Date(b.earnedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : 'Earned'}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
-            ))}
-          </div>
-        )}
+            );
+          })}
       </div>
 
       {/* ways to train */}

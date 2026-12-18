@@ -2,6 +2,7 @@
 // tactic, a lesson, an opening per side, a trap, then the bot), with your piece on the step you're
 // on. Beside it: progress for the level, what finishing it unlocks, and the roadmap of all levels.
 // The older board-square view is still there (Board view).
+import { fe } from '@/lib/featureEvents';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { Check, Lock, Play, ChevronRight } from 'lucide-react';
@@ -141,7 +142,7 @@ function TrailPage({ onBoard }: { onBoard: () => void }) {
     <div className="min-h-screen pb-36" style={{ background: 'radial-gradient(120% 60% at 50% 0%, #1B2A22 0%, #0E1415 60%)', color: '#F5F7F6' }}>
       <style>{'@keyframes csPathBob{0%,100%{translate:0 0}50%{translate:0 -5px}} .cs-path-bob{animation:csPathBob 1.8s ease-in-out infinite}'}</style>
       <div className="mx-auto w-full max-w-[980px] px-4 pt-3">
-        <RedesignHeader dense title="Learn Path" backHref="/progress" right={<button onClick={onBoard} className="rounded-full px-3 py-1.5 text-[12.5px] font-extrabold" style={{ background: CARD2, color: '#F5F7F6' }}>Board view</button>} />
+        <RedesignHeader dense title="Learn Path" backHref="/progress" right={<button onClick={() => { fe('path', 'board_view'); onBoard(); }} className="rounded-full px-3 py-1.5 text-[12.5px] font-extrabold" style={{ background: CARD2, color: '#F5F7F6' }}>Board view</button>} />
         <p className="-mt-1 mb-3 px-1 text-[13px]" style={{ color: MUTED }}>Your chess journey: from pawn to king, one level at a time.</p>
 
         <div className="grid gap-4 lg:grid-cols-[1fr_320px]">

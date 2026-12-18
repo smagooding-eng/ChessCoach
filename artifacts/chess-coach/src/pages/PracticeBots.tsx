@@ -11,6 +11,7 @@ import { MaterialStrip } from '@/components/GameStatusStrip';
 import { Chess } from 'chess.js';
 import { ChessBoard, type MoveQuality } from '@/components/ChessBoard';
 import { GameOverOverlay, OverlayButton } from '@/components/GameOverOverlay';
+import { GameBadges } from '@/components/badges/GameBadges';
 import { normalizeFen } from '@/lib/utils';
 import { BOTS, getBotMove, BotConfig, analyzeMoveQuality, type MoveAnalysisResult } from '@/lib/chess-bot';
 import { engineSupported, gradeMove } from '@/lib/deviceEngine';
@@ -749,7 +750,7 @@ function GameView({ bot, onBack, startFen, startColor, isOnboarding }: { bot: Bo
                   : chess.isDraw() ? 'by the 50-move rule' : result === 'loss' ? 'You resigned' : undefined}
                 checkmate={chess.isCheckmate()}
                 delayMs={chess.isCheckmate() ? 1000 : 250}
-                actions={isOnboarding ? undefined : pathBotGame(bot.name) ? (() => {
+                actions={isOnboarding ? undefined : <><GameBadges source={signedIn && !startFen ? `bot:${gameKeyRef.current}` : null} className="w-full" max={3} />{pathBotGame(bot.name) ? (() => {
                   // started from the Learn Path: the way forward is always on screen
                   const lv = LEVELS.find((l) => l.bot.name === bot.name);
                   return <>
@@ -762,7 +763,7 @@ function GameView({ bot, onBack, startFen, startColor, isOnboarding }: { bot: Bo
                     <RotateCcw className="w-4 h-4" /> Rematch
                   </OverlayButton>
                   <OverlayButton onClick={() => handleNewGame(playerColor)}>Play again as {playerColor === 'w' ? 'White' : 'Black'}</OverlayButton>
-                </>}
+                </>}</>}
               />
             ) : null}
             sidePanel={{

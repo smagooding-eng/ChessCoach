@@ -1,3 +1,5 @@
+import { BadgeWatcher } from '@/components/badges/BadgeWatcher';
+import { WhatsNew } from '@/components/WhatsNew';
 import { AfterSignInRedirect } from '@/lib/afterSignIn';
 import { Switch, Route, Router as WouterRouter, useLocation, useSearch } from "wouter";
 import { gameState } from '@/lib/gameBusy';
@@ -839,6 +841,8 @@ function App() {
                     <MaintenanceNotice />
                     <BoardSetupPrompt />
                     <PathStepToast />
+                    <BadgeWatcher />
+                    <WhatsNew />
                     <BoardLookReporter />
                     <EntryIntentRecorder />
                     <ReviewAlertsPrompt />
