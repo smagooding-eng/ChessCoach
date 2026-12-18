@@ -47,6 +47,7 @@ export function Token({ level, size }: { level: Level; size: number }) {
 }
 
 export function LearnPathBoard({ onList }: { onList: () => void }) {
+  const { renderPiece } = useBoardTheme();
   const { authUser } = useUser();
   const { boardColors } = useSettings();
   const [, navigate] = useLocation();
