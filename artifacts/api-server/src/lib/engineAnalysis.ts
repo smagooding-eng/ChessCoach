@@ -505,7 +505,37 @@ export async function evaluateAllPositions(
   depth: number = ANALYSIS_DEPTH,
   onProgress?: (done: number, total: number, evalsSoFar?: number[]) => void,
 ): Promise<PositionEval[]> {
-  return withEngineQueue((slot) => evaluateAllPositionsUnqueued(slot, fens, depth, onProgress));
+  const interactive = lane.getStore() === "interactive";
+  return withEngineQueue(async (slot) => {
+    // A member's own review borrows every other free engine too and splits the game
+    // between them (each takes a stretch of moves), so it finishes several times sooner.
+    const extra = interactive && fens.length >= 12 ? slots.filter((x) => !x.busy) : [];
+    for (const x of extra) x.busy = true;
+    try {
+      if (!extra.length) return await evaluateAllPositionsUnqueued(slot, fens, depth, onProgress);
+      const parts = [slot, ...extra];
+      const size = Math.ceil(fens.length / parts.length);
+      const chunks = parts.map((_, i) => fens.slice(i * size, (i + 1) * size));
+      const done = chunks.map(() => 0);
+      const sofar: number[][] = chunks.map(() => []);
+      const report = () => {
+        if (!onProgress) return;
+        // the evaluations in order, as far as they run without a gap
+        const evals: number[] = [];
+        for (let i = 0; i < chunks.length; i++) { evals.push(...sofar[i]); if (sofar[i].length < chunks[i].length) break; }
+        onProgress(Math.max(1, done.reduce((a, b) => a + b, 0)), fens.length, evals);
+      };
+      const res = await Promise.all(chunks.map((c, i) => c.length
+        ? evaluateAllPositionsUnqueued(parts[i], c, depth, (d, _t, ev) => { done[i] = d; if (ev) sofar[i] = ev; report(); })
+        : Promise.resolve([] as PositionEval[])));
+      const all = res.flat();
+      onProgress?.(fens.length, fens.length, all.map((r) => r.cpWhite));
+      return all;
+    } finally {
+      for (const x of extra) x.busy = false;
+      if (extra.length) wake();
+    }
+  });
 }
 
 async function evaluateAllPositionsUnqueued(
@@ -542,7 +572,7 @@ async function evaluateAllPositionsUnqueued(
         const bestMoveSan = uciSeq[0] ? uciToSan(fens[i], uciSeq[0]) : null;
         results.push({ cpWhite, bestMoveUci: uciSeq[0] ?? "", secondBestUci: ce.pvs[1]?.moves.split(" ")[0] ?? "", bestMoveSan, bestLineSan: uciSequenceToSan(fens[i], uciSeq, 6), depth: ce.depth });
         cloudMisses = 0;
-        if (onProgress && i % 5 === 0) onProgress(i + 1, fens.length, results.map((r) => r.cpWhite));
+        if (onProgress && i % 2 === 0) onProgress(i + 1, fens.length, results.map((r) => r.cpWhite));
         continue;
       }
       cloudMisses++;
@@ -554,7 +584,7 @@ async function evaluateAllPositionsUnqueued(
       logger.warn({ err, fen: fens[i], idx: i }, "Engine eval failed for position");
       results.push({ cpWhite: 0, bestMoveUci: "", secondBestUci: "", bestMoveSan: null, bestLineSan: [], depth: 0 });
     }
-    if (onProgress && i % 5 === 0) onProgress(i + 1, fens.length, results.map((r) => r.cpWhite));
+    if (onProgress && i % 2 === 0) onProgress(i + 1, fens.length, results.map((r) => r.cpWhite));
   }
   if (onProgress) onProgress(fens.length, fens.length, results.map((r) => r.cpWhite));
 
