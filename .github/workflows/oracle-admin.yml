@@ -15,7 +15,7 @@ on:
         description: Step to run
         required: true
         type: choice
-        options: [check-render, ip, diag, logs, caddy, email-from, stripe-secret, golive, stop-live, start-live, check, setup-lite, settings-lite, deploy-lite, setup, settings, alerts, deploy-preview, deploy-prod, practice-migrate, refresh-preview, status]
+        options: [check-render, ip, diag, logs, caddy, email-from, stripe-secret, golive, stop-live, start-live, bridge, unbridge, check, setup-lite, settings-lite, deploy-lite, setup, settings, alerts, deploy-preview, deploy-prod, practice-migrate, refresh-preview, status]
       server:
         description: Which server (micro = the small one live now, arm = the big ARM one)
         required: false
@@ -96,6 +96,8 @@ jobs:
           STEP: ${{ inputs.step }}
           TOPIC: ${{ secrets.NTFY_TOPIC }}
           WHSEC: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+          OCI_CONFIG: ${{ secrets.OCI_CONFIG }}
+          OCI_API_KEY: ${{ secrets.OCI_API_KEY }}
         run: |
           case "$STEP" in
             check) $SSH "uname -m; lsb_release -ds; nproc; free -m | awk '/Mem/{print \$2\" MB memory\"}'; df -h / | tail -1; getent hosts api.chessscout.net >/dev/null && echo 'api.chessscout.net resolves' || echo 'api.chessscout.net has no DNS yet'"
@@ -125,6 +127,14 @@ jobs:
             deploy-lite)
               scp -q -i ~/.ssh/k /tmp/api-image.tar.gz "ubuntu@$HOST:/tmp/api-image.tar.gz"
               $SSH "bash /opt/chessscout/ops/run-lite.sh ${GITHUB_SHA::7}";;
+            bridge)
+              A=$(SERVER_NAME=ChessScout-ARM python3 ops/oracle/create_server.py ip); echo "::add-mask::$A"
+              scp -q -i ~/.ssh/k -o StrictHostKeyChecking=accept-new -r ops/oracle/. "ubuntu@$A:/opt/chessscout/ops/"
+              P=$(ssh -i ~/.ssh/k -o StrictHostKeyChecking=accept-new "ubuntu@$A" "sudo bash /opt/chessscout/ops/bridge-target.sh" | tail -1); echo "::add-mask::$P"
+              [ -n "$P" ] || { echo "::error::ARM side not ready"; exit 1; }
+              $SSH "sudo bash /opt/chessscout/ops/bridge.sh $P"
+              sleep 3; echo -n "api.chessscout.net now answers: "; curl -s -o /dev/null -w '%{http_code}\n' -m 20 https://api.chessscout.net/api/healthz;;
+            unbridge) $SSH "sudo bash /opt/chessscout/ops/caddy-lite.sh";;
             golive) $SSH "bash /opt/chessscout/ops/golive.sh" 2>&1 | tail -3;;
             stop-live) $SSH "docker stop chessscout-prod >/dev/null && echo 'Live app stopped.'";;
             start-live) $SSH "docker start chessscout-prod >/dev/null && echo 'Live app started.'";;
