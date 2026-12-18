@@ -1,7 +1,6 @@
 // ChessScout's icon set: polished metal and ivory (gold, silver, ivory and green) with soft
 // shading, drawn as vectors so they stay sharp at any size. One component per icon name;
 // <ScoutIcon name="openings" size={28} />. Gradient ids are unique per use (useId).
-import { ColourIcon, FROM_SCOUT } from '@/components/colourIcons';
 import React, { useId } from 'react';
 
 type P = { size?: number; className?: string; style?: React.CSSProperties };
@@ -315,8 +314,6 @@ const D: Record<string, (g: G, id: string) => React.ReactNode> = {
 
 export const SCOUT_ICON_NAMES = Object.keys(D);
 export function ScoutIcon({ name, ...p }: P & { name: string }) {
-  // The colourful set is ChessScout's look again; the metal drawings stay for the few without one.
-  if (FROM_SCOUT[name]) return <ColourIcon name={name} {...p} size={p.size ?? 28} />;
   const d = D[name];
   return d ? <Base {...p} draw={d} /> : null;
 }
