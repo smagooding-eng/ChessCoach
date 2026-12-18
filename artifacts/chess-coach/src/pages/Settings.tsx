@@ -161,7 +161,7 @@ export default function SettingsPage() {
             }
           />
           <p className="-mt-1 px-1 pb-1 text-[13px]" style={{ color: RD.muted }}>Customize how ChessScout.net looks and plays</p>
-          <div className="sticky top-0 z-20 -mx-1 px-1 pb-1 pt-1" style={{ background: RD.bg }}>
+          <div className="sticky top-0 lg:top-[60px] z-20 -mx-1 px-1 pb-1 pt-1" style={{ background: RD.bg }}>
             <div className="grid grid-cols-5 gap-1 rounded-[16px] p-1 lg:max-w-[760px]" style={{ background: RD.cardSolid, border: `1px solid ${RD.border}` }}>
               {([['setup', 'Set-up'], ['boards', 'Boards'], ['pieces', 'Pieces'], ['themes', 'Themes'], ['play', 'Play & Sound']] as const).map(([id, label]) => {
                 const on = stab === id;

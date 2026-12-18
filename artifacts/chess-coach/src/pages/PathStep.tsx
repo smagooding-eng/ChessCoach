@@ -332,12 +332,12 @@ function Body({ level, step, finish }: { level: Level; step: Step; finish: () =>
       <LinePlayer moves={c.trap.trapLineSan} notes={c.trap.moveNotes} userColor={c.trap.trapSide === 'white' ? 'w' : 'b'} drill onDone={finish} onSkip={() => navigate('/path')} /></div>);
     case 'review': {
       const g = lastBotGame(level.bot.name);
-      if (!g) return <div className="space-y-3"><Note>Play {level.bot.name} from the path first: this reviews that game (bot games played elsewhere aren't reviewed here).</Note><Link href={`/practice?bot=${encodeURIComponent(level.bot.name)}`} onClick={() => { const b = level.steps.find((x) => x.kind === 'bot'); if (b) startStep(b); }} className="cs-cta block text-center">Play {level.bot.name}</Link></div>;
+      if (!g) return <div className="space-y-3"><Note>Play the Level {level.n} bot from the path first: this reviews that game (bot games played elsewhere aren't reviewed here).</Note><Link href={`/practice?bot=${encodeURIComponent(level.bot.name)}`} onClick={() => { const b = level.steps.find((x) => x.kind === 'bot'); if (b) startStep(b); }} className="cs-cta block text-center">Play the Level {level.n} bot</Link></div>;
       // a lost game can be reviewed too, but the step only counts once the bot is beaten
       const beaten = !!readPath().done[`L${level.n}-bot`];
       return (<div className="space-y-3">
-        {!beaten && <Note tone="warn">You haven't beaten {level.bot.name} yet. Look at what went wrong, then try again.</Note>}
-        <FullEngineReview pgn={g.pgn} color={g.color} title={`your game vs ${level.bot.name}`} onDone={beaten ? finish : () => { const b = level.steps.find((x) => x.kind === 'bot'); if (b) { startStep(b); navigate(b.href); } }} doneLabel={beaten ? 'Next' : `Play ${level.bot.name} again`} />
+        {!beaten && <Note tone="warn">You haven't beaten the Level {level.n} bot yet. Look at what went wrong, then try again.</Note>}
+        <FullEngineReview pgn={g.pgn} color={g.color} title={`your Level ${level.n} game`} onDone={beaten ? finish : () => { const b = level.steps.find((x) => x.kind === 'bot'); if (b) { startStep(b); navigate(b.href); } }} doneLabel={beaten ? 'Next' : 'Play it again'} />
       </div>);
     }
     case 'recent': return <RecentReview onDone={finish} />;
@@ -371,7 +371,7 @@ export default function PathStepPage() {
         <ScoutIcon name={step.icon} size={34} />
         <div className="min-w-0">
           <b className="block truncate text-[18px] font-black">{step.title}</b>
-          <span className="text-[12.5px]" style={{ color: MUTED }}>Level {level.n} · {level.bot.name}</span>
+          <span className="text-[12.5px]" style={{ color: MUTED }}>Level {level.n} · {level.pieceName}</span>
         </div>
       </div>
       {done ? (

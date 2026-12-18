@@ -1,4 +1,5 @@
 // A small note when a Learn Path step moves on ("2 of 5 puzzles") or is done, with a way back.
+import { fe, checkBadgesSoon } from '@/lib/featureEvents';
 import { useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { Check } from 'lucide-react';
@@ -9,7 +10,7 @@ export function PathStepToast() {
     let t: number | undefined;
     const show = (m: { text: string; done: boolean }) => { setMsg(m); window.clearTimeout(t); t = window.setTimeout(() => setMsg(null), m.done ? 7000 : 2500); };
     const onProg = (e: Event) => { const a = (e as CustomEvent<{ count: number; need: number; title: string }>).detail; show({ text: `Learn Path · ${a.title}: ${a.count} of ${a.need}`, done: false }); };
-    const onDone = (e: Event) => show({ text: `${(e as CustomEvent<{ title: string }>).detail.title}: done`, done: true });
+    const onDone = (e: Event) => { const t = (e as CustomEvent<{ title: string }>).detail.title; show({ text: `${t}: done`, done: true }); fe('path', 'step_done', t); checkBadgesSoon(); };
     window.addEventListener('cs:path-progress', onProg); window.addEventListener('cs:path-step-done', onDone);
     return () => { window.removeEventListener('cs:path-progress', onProg); window.removeEventListener('cs:path-step-done', onDone); window.clearTimeout(t); };
   }, []);

@@ -5,6 +5,7 @@
 //
 // A step is started from the path (startStep); the page it opens reports what you did
 // (pathEvent) and the step completes when the goal is reached.
+import { fe } from '@/lib/featureEvents';
 import { BOTS, type BotConfig } from '@/lib/chess-bot';
 import { MOTIFS, type Motif } from '@/lib/tactics';
 import { LEVEL_CONTENT, type LevelContent } from '@/lib/learnPathContent';
@@ -45,8 +46,8 @@ export const LEVELS: Level[] = BOTS.map((bot, i) => {
     ...(w ? [{ key: k('white'), kind: 'opening' as const, title: w.name.split(' (')[0], sub: 'Opening as White: play the line', href: run('white'), need: 1, icon: 'openings' }] : []),
     ...(b ? [{ key: k('black'), kind: 'opening' as const, title: b.name.split(' — ')[0].split(' (')[0], sub: 'Opening as Black: play the line', href: run('black'), need: 1, icon: 'openings' }] : []),
     { key: k('trap'), kind: 'trap', title: content.trap.name, sub: `Trap: play it as ${content.trap.trapSide === 'white' ? 'White' : 'Black'}`, href: run('trap'), need: 1, icon: 'chess-traps' },
-    { key: k('bot'), kind: 'bot', title: `Beat ${bot.name}`, sub: `Rated about ${bot.rating}`, href: `/practice?bot=${encodeURIComponent(bot.name)}`, need: 1, target: bot.name, icon: 'practice-bots' },
-    { key: k('review'), kind: 'review', title: 'Review that game', sub: `Your biggest moments against ${bot.name}`, href: run('review'), need: 1, icon: 'analysis' },
+    { key: k('bot'), kind: 'bot', title: `Beat the ${tk.name}`, sub: `Level ${n} test · rated about ${bot.rating}`, href: `/practice?bot=${encodeURIComponent(bot.name)}`, need: 1, target: bot.name, icon: 'practice-bots' },
+    { key: k('review'), kind: 'review', title: 'Review that game', sub: 'Your biggest moments from that game', href: run('review'), need: 1, icon: 'analysis' },
     { key: k('recent'), kind: 'recent', title: 'Review a recent game', sub: 'One of your own games', href: run('recent'), need: 1, icon: 'recent-games', optional: 'games' },
   ];
   const level = { n, bot, piece: tk.piece, pieceName: tk.name, ring: tk.ring, all, content, motif, white: w, black: b } as Level;
@@ -91,6 +92,7 @@ export function stepOpen(s: PathState, l: Level, i: number) {
 /** Kept for the pages that call it; the path now always works on the step you're on. */
 export function startStep(step: Step) {
   markPathStarted();
+  fe('path', 'step_start', step.key);
   // a bot game counts for the path (and gets reviewed) only when it was started from the path
   if (step.kind === 'bot') { try { localStorage.setItem(PATH_BOT, JSON.stringify({ bot: step.target, at: Date.now() })); } catch { /* */ } }
 }

@@ -1,3 +1,4 @@
+import { awardGameBadges } from "../lib/badges";
 import { Router, type IRouter, type Request, type Response } from "express";
 import { Chess } from "chess.js";
 import { requireAuth } from "../middlewares/authMiddleware";
@@ -93,7 +94,10 @@ router.post("/bots/result", requireAuth, async (req: Request, res: Response) => 
       await saveBotGame(req, { bot, result, pgn, color, botRating: typeof botRating === "number" ? botRating : 0 })
         .catch((err) => logger.warn({ err }, "save bot game failed"));
     }
-    res.json({ saved: true });
+    // badges from this game (opening, tactics): shown on the bot game's end screen
+    const badges = fresh && typeof pgn === "string" && pgn.length < 20_000 && (color === "w" || color === "b")
+      ? await awardGameBadges(req.user!.id, pgn, color, result as "win" | "loss" | "draw", `bot:${gameKey}`) : [];
+    res.json({ saved: true, badges });
   } catch (err) {
     logger.warn({ err }, "save bot result failed");
     res.status(500).json({ error: "Could not save the result" });

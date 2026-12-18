@@ -1,3 +1,4 @@
+import { FeatureUsagePanel } from '@/components/admin/FeatureUsagePanel';
 import { BacklinkGapPanel } from '@/components/admin/BacklinkGapPanel';
 import { FreeAiPanel } from '@/components/admin/FreeAiPanel';
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
@@ -656,7 +657,7 @@ export function Admin() {
       </div>
 
       {/* Sections: every panel lives in exactly one, grouped by the question it answers. */}
-      <nav className="cs-admin-nav sticky top-0 z-20 -mx-3 px-3 py-2 md:mx-0 md:px-0">
+      <nav className="cs-admin-nav sticky top-0 lg:top-[60px] z-20 -mx-3 px-3 py-2 md:mx-0 md:px-0">
         <div className="flex gap-1.5 overflow-x-auto">
           {ADMIN_TABS.map(({ key, label, icon: Icon }) => (
             <button key={key} onClick={() => setActiveTab(key)} className="flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-[13px] font-bold transition-colors"
@@ -911,6 +912,7 @@ export function Admin() {
 
       {activeTab === 'engagement' && (
         <>
+          <FeatureUsagePanel />
           <GamesPlayedPanel />
           <QuickReviewsPanel />
           <UserActivityPanel />

@@ -57,8 +57,8 @@ export default function ReportCardPage() {
     </div>
   );
   return (
-    <div className="mx-auto w-full max-w-[560px] space-y-3 px-4 pb-28 pt-3" style={{ color: '#F5F7F6' }}>
-      <RedesignHeader dense title="Report card" backHref="/progress" />
+    <div className="mx-auto w-full max-w-[560px] lg:max-w-[720px] space-y-3 px-4 pb-28 pt-3" style={{ color: '#F5F7F6' }}>
+      <div className="cs-desk-span"><RedesignHeader dense title="Report card" backHref="/progress" /></div>
       {!r ? <div className="grid place-items-center py-16"><Loader2 className="animate-spin" style={{ color: MUTED }} /></div> : (
         <>
           <div className="rounded-[14px] p-4" style={{ background: 'var(--rd-card-solid, #182123)' }}>

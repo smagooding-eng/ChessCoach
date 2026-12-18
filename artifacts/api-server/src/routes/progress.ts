@@ -11,6 +11,7 @@ import { and, inArray, eq, sql } from "drizzle-orm";
 import { requireAuth } from "../middlewares/authMiddleware";
 import { computePhaseAccuracy } from "../lib/phaseAccuracy";
 import { logger } from "../lib/logger";
+import { checkProgressBadges, listBadges, markSeen } from "../lib/badges";
 
 const router: IRouter = Router();
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -107,47 +108,35 @@ router.get("/me/skill-map", requireAuth, async (req: Request, res: Response) => 
 router.get("/me/badges", requireAuth, async (req: Request, res: Response) => {
   try {
     const uid = req.user!.id;
-    const me = await primaryName(uid);
-    const one = async <T,>(q: ReturnType<typeof sql>) => (rows<T>(await db.execute(q))[0] ?? {}) as T;
-    const fixed = await one<{ n: number }>(sql`SELECT count(*)::int AS n FROM (SELECT p.game_id FROM puzzles p JOIN games g ON g.id = p.game_id AND g.user_id = ${uid}
-      LEFT JOIN puzzle_attempts pa ON pa.puzzle_id = p.id AND pa.user_id = ${uid} WHERE p.source = 'game' GROUP BY p.game_id HAVING bool_and(coalesce(pa.solved, false))) x`);
-    const pat = rows<{ theme: string; solved: number }>(await db.execute(sql`
-      WITH a AS (SELECT DISTINCT puzzle_id FROM puzzle_attempts WHERE user_id = ${uid} AND solved)
-      SELECT t AS theme, count(*)::int AS solved FROM a JOIN puzzles p ON p.id = a.puzzle_id CROSS JOIN LATERAL unnest(string_to_array(coalesce(p.themes,''), ',')) t
-      WHERE t IN ('fork','pin','skewer','discoveredAttack','hangingPiece','backRankMate','deflection','mateIn1','mateIn2','sacrifice') GROUP BY t`));
-    const solvedAll = await one<{ n: number }>(sql`SELECT count(DISTINCT puzzle_id)::int AS n FROM puzzle_attempts WHERE user_id = ${uid} AND solved`);
-    const streak = await one<{ best: number }>(sql`WITH d AS (SELECT day, day - (row_number() OVER (ORDER BY day))::int AS grp FROM user_activity_days WHERE user_id = ${uid})
-      SELECT coalesce(max(c), 0)::int AS best FROM (SELECT count(*) AS c FROM d GROUP BY grp) x`).catch(() => ({ best: 0 }));
-    const bots = await one<{ n: number }>(sql`SELECT count(DISTINCT bot)::int AS n FROM bot_results WHERE user_id = ${uid} AND result = 'win' AND NOT takeback`).catch(() => ({ n: 0 }));
-    const daily = await one<{ n: number }>(sql`SELECT count(*)::int AS n FROM daily_scout_results WHERE user_id = ${uid} AND solved`).catch(() => ({ n: 0 }));
-    let brilliant = 0, reviewed = 0;
-    if (me) {
-      const gs = await db.select({ w: gamesTable.whiteUsername, rd: gamesTable.reviewData }).from(gamesTable)
-        .where(and(eq(gamesTable.userId, uid), eq(gamesTable.username, me), sql`${gamesTable.reviewData} IS NOT NULL`));
-      for (const g of gs) {
-        const mv = (g.rd as { moves?: { color?: string; classification?: string }[] } | null)?.moves;
-        if (!Array.isArray(mv)) continue;
-        reviewed++;
-        const c = (g.w ?? "").toLowerCase() === me ? "white" : "black";
-        brilliant += mv.filter((m) => m.color === c && m.classification === "brilliant").length;
-      }
-    }
-    const gold = pat.filter((p) => p.solved >= 50).map((p) => p.theme);
-    const B = (id: string, name: string, desc: string, have: number, need: number, icon: string) => ({ id, name, desc, icon, progress: Math.min(have, need), need, earned: have >= need });
-    res.json({ badges: [
-      B("first-brilliant", "First brilliant move", "Play a brilliant move in a reviewed game", brilliant, 1, "badge"),
-      B("fixed-1", "Case closed", "Close every case from one of your games", fixed.n ?? 0, 1, "lookup"),
-      B("fixed-10", "Fixed 10 games", "Close every case from 10 of your games", fixed.n ?? 0, 10, "lookup"),
-      B("gold-pattern", "Gold pattern", "Solve 50 puzzles of one tactic", Math.max(0, ...pat.map((p) => p.solved)), 50, "tactics"),
-      B("gold-3", "Pattern collector", "Reach Gold in 3 tactics", gold.length, 3, "puzzles"),
-      B("puzzles-100", "100 puzzles", "Solve 100 puzzles", solvedAll.n ?? 0, 100, "puzzles"),
-      B("streak-7", "One week", "Use ChessScout 7 days in a row", streak.best ?? 0, 7, "streak"),
-      B("streak-30", "One month", "Use ChessScout 30 days in a row", streak.best ?? 0, 30, "streak"),
-      B("reviews-25", "25 reviews", "Have 25 of your games reviewed", reviewed, 25, "analysis"),
-      B("bots-5", "Bot hunter", "Beat 5 different practice bots", bots.n ?? 0, 5, "bots"),
-      B("daily-7", "Daily Scout regular", "Solve 7 Daily Scouts", daily.n ?? 0, 7, "opponents"),
-    ] });
+    await checkProgressBadges(uid, true);
+    // only earned badges are listed (each once), newest first
+    const list = await listBadges(uid);
+    res.json({ badges: list.map((b) => ({ ...b, earned: true })) });
   } catch (err) { logger.error({ err }, "[badges] failed"); res.status(500).json({ error: "Failed" }); }
+});
+
+// New badges not shown yet (the app pops them up, then marks them seen). Game badges from the
+// last 90 seconds are left to the game-over screen.
+router.get("/me/badges/unseen", requireAuth, async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.id;
+    await checkProgressBadges(uid);
+    res.json({ badges: await listBadges(uid, sql`NOT seen AND NOT (source IS NOT NULL AND earned_at > now() - interval '90 seconds')`) });
+  } catch (err) { logger.warn({ err }, "[badges] unseen failed"); res.json({ badges: [] }); }
+});
+router.post("/me/badges/seen", requireAuth, async (req: Request, res: Response) => {
+  const ids = Array.isArray(req.body?.ids) ? (req.body.ids as unknown[]).filter((x): x is string => typeof x === "string" && x.length < 120) : [];
+  try { await markSeen(req.user!.id, ids); res.json({ ok: true }); } catch { res.status(500).json({ error: "Failed" }); }
+});
+// The badges one game earned (source = live:ID or bot:KEY), for its game-over screen; marks them seen.
+router.get("/me/badges/game", requireAuth, async (req: Request, res: Response) => {
+  const source = String(req.query.source ?? "");
+  if (!/^(live|bot):[\w:-]{1,100}$/.test(source)) { res.status(400).json({ error: "Bad source" }); return; }
+  try {
+    const list = await listBadges(req.user!.id, sql`source = ${source}`);
+    await markSeen(req.user!.id, list.map((b) => b.id));
+    res.json({ badges: list });
+  } catch (err) { logger.warn({ err }, "[badges] game failed"); res.json({ badges: [] }); }
 });
 
 // ── Weekly report card ───────────────────────────────────────────────────────

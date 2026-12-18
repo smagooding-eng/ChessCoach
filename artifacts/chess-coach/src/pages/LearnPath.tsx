@@ -2,6 +2,7 @@
 // tactic, a lesson, an opening per side, a trap, then the bot), with your piece on the step you're
 // on. Beside it: progress for the level, what finishing it unlocks, and the roadmap of all levels.
 // The older board-square view is still there (Board view).
+import { fe } from '@/lib/featureEvents';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { Check, Lock, Play, ChevronRight } from 'lucide-react';
@@ -52,12 +53,11 @@ function Medallion({ st, i, state, level, big }: { st: Step; i: number; state: '
   const glow = state === 'done' ? '0 0 0 3px rgba(129,182,76,.55), 0 0 16px rgba(129,182,76,.35)' : state === 'here' ? '0 0 0 3px rgba(232,180,71,.6), 0 0 26px rgba(232,180,71,.45)' : 'none';
   return (
     <div className="relative" style={{ width: size, height: size }}>
-      {st.kind === 'bot' ? <img src={level.bot.avatar} alt="" className="absolute inset-0 h-full w-full rounded-full" style={{ boxShadow: `0 6px 14px rgba(0,0,0,.5), ${glow}`, filter: state === 'locked' ? 'grayscale(1) brightness(.6)' : undefined }} /> :
       <div className="absolute inset-0 rounded-full p-[3px]" style={{ background: rim, boxShadow: `0 6px 14px rgba(0,0,0,.5), ${glow}` }}>
         <div className="grid h-full w-full place-items-center rounded-full" style={{ background: 'radial-gradient(circle at 35% 30%, #2A3436, #141B1C)', filter: state === 'locked' ? 'grayscale(1) brightness(.6)' : undefined }}>
           <ScoutIcon name={iconFor(st, i)} size={big ? 46 : 36} />
         </div>
-      </div>}
+      </div>
       {state === 'done' && <span className="absolute -bottom-0.5 -right-0.5 grid h-6 w-6 place-items-center rounded-full" style={{ background: GREEN, border: '2px solid #101617' }}><Check size={14} strokeWidth={4} color="#fff" /></span>}
       {state === 'locked' && <span className="absolute -bottom-0.5 -right-0.5 grid h-6 w-6 place-items-center rounded-full" style={{ background: '#2E3638', border: '2px solid #101617' }}><Lock size={12} color="#C9D1D3" /></span>}
       {state === 'here' && <div className="cs-path-bob pointer-events-none absolute left-1/2" style={{ bottom: '78%', width: 44, height: 44, transform: 'translateX(-50%)' }}>{renderPiece(level.piece)}</div>}
@@ -142,8 +142,8 @@ function TrailPage({ onBoard }: { onBoard: () => void }) {
     <div className="min-h-screen pb-36" style={{ background: 'radial-gradient(120% 60% at 50% 0%, #1B2A22 0%, #0E1415 60%)', color: '#F5F7F6' }}>
       <style>{'@keyframes csPathBob{0%,100%{translate:0 0}50%{translate:0 -5px}} .cs-path-bob{animation:csPathBob 1.8s ease-in-out infinite}'}</style>
       <div className="mx-auto w-full max-w-[980px] px-4 pt-3">
-        <RedesignHeader dense title="Learn Path" backHref="/progress" right={<button onClick={onBoard} className="rounded-full px-3 py-1.5 text-[12.5px] font-extrabold" style={{ background: CARD2, color: '#F5F7F6' }}>Board view</button>} />
-        <p className="-mt-1 mb-3 px-1 text-[13px]" style={{ color: MUTED }}>Your chess journey: from pawn to king, one bot at a time.</p>
+        <RedesignHeader dense title="Learn Path" backHref="/progress" right={<button onClick={() => { fe('path', 'board_view'); onBoard(); }} className="rounded-full px-3 py-1.5 text-[12.5px] font-extrabold" style={{ background: CARD2, color: '#F5F7F6' }}>Board view</button>} />
+        <p className="-mt-1 mb-3 px-1 text-[13px]" style={{ color: MUTED }}>Your chess journey: from pawn to king, one level at a time.</p>
 
         <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
           <div className="min-w-0">
@@ -152,7 +152,7 @@ function TrailPage({ onBoard }: { onBoard: () => void }) {
               <Shield n={l.n} />
               <div className="min-w-0 flex-1">
                 <div className="flex items-baseline justify-between gap-2">
-                  <b className="truncate text-[17px] font-black">{l.bot.name}</b>
+                  <b className="truncate text-[17px] font-black">Level {l.n} · {l.pieceName}</b>
                   <span className="shrink-0 text-[12px] font-bold" style={{ color: MUTED }}>about {l.bot.rating}</span>
                 </div>
                 <span className="block text-[12.5px]" style={{ color: MUTED }}>The {l.pieceName}'s path</span>
@@ -183,7 +183,7 @@ function TrailPage({ onBoard }: { onBoard: () => void }) {
                 <div className="min-w-0">
                   <b className="block text-[15px] font-extrabold">{levelDone(s, l) ? 'Level complete' : 'Finish this level'}</b>
                   <span className="text-[12.5px]" style={{ color: MUTED }}>
-                    {after ? <>Your piece becomes a <b style={{ color: '#F5F7F6' }}>{after.pieceName}</b> and Level {after.n} · {after.bot.name} opens.</> : 'The last level: beat it to finish the path.'}
+                    {after ? <>Your piece becomes a <b style={{ color: '#F5F7F6' }}>{after.pieceName}</b> and Level {after.n} opens.</> : 'The last level: beat it to finish the path.'}
                   </span>
                 </div>
               </div>
@@ -200,8 +200,7 @@ function TrailPage({ onBoard }: { onBoard: () => void }) {
                       <span className="relative z-10 grid h-5 w-5 shrink-0 place-items-center rounded-full" style={{ background: d ? GREEN : '#101617', border: `2px solid ${d || x.n === cur.n ? GREEN : '#3A4446'}` }}>
                         {d ? <Check size={11} strokeWidth={4} color="#fff" /> : !o ? <Lock size={9} color={MUTED} /> : <span className="h-2 w-2 rounded-full" style={{ background: GREEN }} />}
                       </span>
-                      <span className="min-w-0 flex-1 truncate text-[13px]" style={{ color: o ? '#F5F7F6' : MUTED, fontWeight: sel ? 800 : 600 }}>Level {x.n} · {x.bot.name}</span>
-                      <span className="text-[11.5px]" style={{ color: MUTED }}>{x.pieceName}</span>
+                      <span className="min-w-0 flex-1 truncate text-[13px]" style={{ color: o ? '#F5F7F6' : MUTED, fontWeight: sel ? 800 : 600 }}>Level {x.n} · {x.pieceName}</span>
                       {o && <ChevronRight size={14} style={{ color: MUTED }} />}
                     </button>
                   );

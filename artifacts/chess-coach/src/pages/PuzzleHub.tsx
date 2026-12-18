@@ -265,7 +265,7 @@ export default function PuzzleHubPage() {
   const set = (t: string) => { setTab(t); window.history.replaceState(null, '', `?tab=${t}`); };
   const daily = useDailyScout();
   return (
-    <div className="mx-auto w-full max-w-[640px] px-4 pb-28 pt-3" style={{ color: '#F5F7F6' }}>
+    <div className="mx-auto w-full max-w-[640px] lg:max-w-[900px] px-4 pb-28 pt-3" style={{ color: '#F5F7F6' }}>
       <RedesignHeader dense title="Puzzles" backHref="/"
         right={<Link href="/puzzles" className="rounded-[10px] px-3 py-1.5 text-[13px] font-extrabold text-white" style={{ background: GREEN }}>Quick play</Link>} />
       {daily && (
