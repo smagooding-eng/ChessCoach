@@ -914,6 +914,8 @@ export function GuidedReview({ moves, startFen, reviewMoves, ply, setPly, flippe
           </div>
         )}
 
+        {/* Desktop: the whole game as a move table beside the board; click any move to jump there. */}
+        <DesktopMoveTable moves={moves} byIndex={byIndex} ply={ply} go={go} startNo={startNo} startWhite={startFenTurnWhite} />
         </div>
 
         {/* Move strip */}
@@ -954,6 +956,55 @@ export function GuidedReview({ moves, startFen, reviewMoves, ply, setPly, flippe
             {!canFullAnalysis && atEnd && mode.kind === 'main' && <span className="absolute -right-1 -top-2 rounded-md px-1.5 py-0.5 text-[10px] font-black shadow" style={{ background: '#E8B447', color: '#1C1C1C' }}>PRO</span>}
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+
+/** The game's moves in two columns (desktop only), with each move's grade. */
+function DesktopMoveTable({ moves, byIndex, ply, go, startNo, startWhite }: {
+  moves: { san: string }[]; byIndex: Map<number, { classification: string }>; ply: number; go: (p: number) => void; startNo: number; startWhite: boolean;
+}) {
+  const boxRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    const box = boxRef.current; if (!box) return;
+    const el = box.querySelector<HTMLElement>('[data-active="1"]');
+    if (!el) return;
+    const top = el.offsetTop - box.offsetTop;
+    if (top < box.scrollTop + 8 || top > box.scrollTop + box.clientHeight - 40) box.scrollTop = Math.max(0, top - box.clientHeight / 2);
+  }, [ply]);
+  if (!moves.length) return null;
+  const offset = startWhite ? 0 : 1; // a game starting with Black to move leaves White's first cell empty
+  const rows: { no: number; w: number | null; b: number | null }[] = [];
+  for (let k = 0; k < moves.length + offset; k += 2) {
+    rows.push({ no: startNo + k / 2, w: k - offset >= 0 ? k - offset : null, b: k + 1 - offset < moves.length ? k + 1 - offset : null });
+  }
+  const cell = (i: number | null, white: boolean) => {
+    if (i == null || i >= moves.length) return <span />;
+    const r = byIndex.get(i);
+    const c = r ? (CLS as Record<string, { textColor?: string; strip?: boolean }>)[r.classification] : null;
+    const active = ply === i + 1;
+    return (
+      <button data-active={active ? '1' : undefined} onClick={() => go(i + 1)}
+        className="flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-left text-[14px] font-bold transition-colors hover:bg-white/[.06]"
+        style={{ color: c?.textColor ?? '#E7ECEA', background: active ? 'rgba(255,255,255,.10)' : undefined, boxShadow: active ? `inset 3px 0 0 ${GREEN}` : undefined }}>
+        <span className="truncate">{figurine(moves[i].san, white)}</span>
+        {r && r.classification !== 'good' && r.classification !== 'book' && <span className="ml-auto shrink-0"><Badge cls={r.classification as never} size={15} /></span>}
+      </button>
+    );
+  };
+  return (
+    <div className="mt-3 hidden rounded-[14px] lg:block" style={{ background: '#162022', border: '1px solid rgba(255,255,255,.07)' }}>
+      <p className="px-3.5 pb-1 pt-2.5 text-[11px] font-black uppercase tracking-[.14em] text-[#87918E]">Moves</p>
+      <div ref={boxRef} className="max-h-[42vh] overflow-y-auto px-1.5 pb-2">
+        {rows.map((r) => (
+          <div key={r.no} className="grid grid-cols-[2.4rem_1fr_1fr] items-center gap-1">
+            <span className="text-right text-[13px] text-[#87918E]">{r.no}.</span>
+            {cell(r.w, true)}
+            {cell(r.b, false)}
+          </div>
+        ))}
       </div>
     </div>
   );
