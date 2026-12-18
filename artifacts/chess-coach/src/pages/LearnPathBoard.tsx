@@ -74,10 +74,10 @@ export function LearnPathBoard({ onList }: { onList: () => void }) {
           <section key={l.n} className="mb-2" style={{ opacity: open ? 1 : 0.45 }}>
             {/* level banner */}
             <div className="sticky top-[56px] z-20 mb-3 flex items-center gap-3 rounded-[14px] px-3.5 py-2.5" style={{ background: 'var(--rd-card-solid, #182123)', border: `1px solid ${l.n === cur.n ? 'rgba(129,182,76,.45)' : 'rgba(255,255,255,.06)'}` }}>
-              <img src={l.bot.avatar} alt="" className="h-10 w-10 rounded-full" style={{ background: '#212B2D' }} />
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full p-1" style={{ background: '#212B2D' }}>{renderPiece(l.piece)}</span>
               <span className="min-w-0 flex-1">
-                <b className="block text-[15px] font-black">Level {l.n} · {l.bot.name}</b>
-                <span className="text-[12px]" style={{ color: MUTED }}>About {l.bot.rating} · your piece: {l.pieceName}</span>
+                <b className="block text-[15px] font-black">Level {l.n} · {l.pieceName}</b>
+                <span className="text-[12px]" style={{ color: MUTED }}>About {l.bot.rating}</span>
               </span>
               <span className="text-[12.5px] font-extrabold" style={{ color: done ? GREEN : MUTED }}>{done ? <Check size={18} /> : open ? `${doneCount}/${l.steps.length}` : <Lock size={15} />}</span>
             </div>
@@ -98,7 +98,7 @@ export function LearnPathBoard({ onList }: { onList: () => void }) {
                       <div className="relative">
                         <Tile face={face} size={boss ? 74 : 58} glow={here ? 'rgba(129,182,76,.45)' : undefined}>
                           {isDone ? <Check size={boss ? 34 : 28} strokeWidth={4} color="#fff" style={{ filter: `drop-shadow(0 2px 0 ${GREEN_D})` }} />
-                            : boss ? <img src={l.bot.avatar} alt="" className="h-11 w-11 rounded-full ring-2 ring-white/70" />
+                            : boss ? <span className="h-11 w-11">{renderPiece(l.piece)}</span>
                             : <span style={{ opacity: can ? 1 : 0.5 }}><AppIcon name={st.icon} size={26} /></span>}
                         </Tile>
                         {here && <Token level={l} size={boss ? 70 : 60} />}
