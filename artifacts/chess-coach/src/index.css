@@ -715,3 +715,9 @@ html.cs-photo :not(.cs-photo-backdrop-img):not(.cs-keep-img):is([style*="chesssc
   .cs-desk-cols > .cs-desk-span { column-span: all; }
   .cs-desk-wide { max-width: 1160px !important; }
 }
+
+/* Desktop (lg): the board tip goes bottom-left, past the sidebar, so it never covers a page's
+   own buttons on the right (Next on game review). */
+@media (min-width: 1024px) {
+  .cs-board-tip { right: auto !important; left: calc(15rem + 24px) !important; }
+}
