@@ -2,6 +2,8 @@
 // people here when nobody's on ChessScout (/lichess?seek=10+0&rated=0), or they
 // can open it themselves. Finished games are saved into their ChessScout games
 // for review. See lib/lichessBoard.ts for how it talks to Lichess.
+import { usePremoves } from '@/lib/premove';
+import { PremoveBar } from '@/components/PremoveBar';
 import { useGoToNextMove } from '@/lib/nextMyMove';
 import { useGameBusy } from '@/lib/gameBusy';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -283,8 +285,6 @@ export function LichessPlay() {
   const sans = useMemo(() => pos?.chess.history() ?? [], [pos]);
   const startFen = full && full.initialFen !== 'startpos' ? full.initialFen : undefined;
   const browser = useMoveBrowser(useMemo(() => positionsFromSan(sans, startFen), [sans, startFen]), gameId ?? undefined);
-  const [premove, setPremove] = useState<{ from: string; to: string } | null>(null);
-  useEffect(() => { if (phase !== 'playing') setPremove(null); }, [phase]);
 
   // Clocks tick locally between updates (from the second move on, as on Lichess).
   useEffect(() => { if (phase !== 'playing') return; const t = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(t); }, [phase]);
@@ -305,12 +305,12 @@ export function LichessPlay() {
     if (full?.speed === 'correspondence' && !c.isGameOver()) void nextMove.goNext({ lichess: gameId });
   };
 
-  // A premove plays as soon as it's our turn (if it's still legal).
-  useEffect(() => {
-    if (!premove || !myTurn || !pos || pending) return;
-    const pm = premove; setPremove(null);
-    try { const c = new Chess(pos.chess.fen()); const mv = c.move({ from: pm.from, to: pm.to, promotion: 'q' }); if (mv) void onMove(mv.san); } catch { /* no longer legal */ }
-  }, [myTurn, st?.moves]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Pre-moves (lib/premove): a queue played one per turn as soon as it's ours.
+  const onMoveRef = useRef(onMove);
+  onMoveRef.current = onMove;
+  const playPremove = useCallback(({ san }: { san: string }) => { void onMoveRef.current(san); }, []);
+  const liveFen = pos?.chess.fen();
+  const pre = usePremoves({ fen: liveFen, planFen: pending?.fen ?? liveFen, color: myColor, myTurn: !!myTurn && !pending, active: phase === 'playing', gameKey: gameId, play: playPremove });
 
   // New game: back to Play, searching ChessScout and Lichess together at the same clock
   // (the game opens straight on the board, whichever finds someone first).
@@ -512,9 +512,9 @@ export function LichessPlay() {
         {full.speed === 'correspondence' && <Link href="/daily" className="inline-block text-[12.5px] font-bold" style={{ color: PT.muted }}>← Daily games</Link>}
         <div className="relative">{row(top)}<ChatBubble chat={chat} side={top} muted={chatMuted} /></div>
         <MaterialStrip fen={pending?.fen ?? pos.chess.fen()} color={top} className="px-1" />
-        <ChessBoard fen={browser.viewing && browser.fen ? browser.fen : pending?.fen ?? pos.chess.fen()} flipped={myColor === 'b'} lastMove={browser.viewing ? browser.lastMove : pending?.last ?? pos.last}
+        <ChessBoard fen={browser.viewing && browser.fen ? browser.fen : pre.shownFen ?? pending?.fen ?? pos.chess.fen()} flipped={myColor === 'b'} lastMove={browser.viewing ? browser.lastMove : pending?.last ?? pos.last}
           practiceMode={myTurn && !pending && !browser.viewing} expectedMoveSan={null} onMovePlayed={(san) => void onMove(san)} confirmTarget={confirmEl}
-          premoveMode={!myTurn && phase === 'playing' && !browser.viewing} premoveColor={myColor} premove={premove} onPremoveSet={(p) => setPremove(p)}
+          premoveMode={(!myTurn || !!pending) && phase === 'playing' && !browser.viewing} premoveColor={myColor} premoves={pre.queue} onPremoveSet={(p) => { if (p) pre.add(p); else pre.clear(); }} onPremoveCancel={pre.clear}
           sidePanel={full.clock ? {
             clocks: {
               top: { name: nameOf(player(top)), text: fmt(timeOf(top)), active: running && turn === top, low: timeOf(top) < 10_000, moves: Math.floor((plies + (top === 'w' ? 1 : 0)) / 2) },
@@ -552,12 +552,7 @@ export function LichessPlay() {
             )}
           </div>
         )}
-        {premove && !myTurn && phase === 'playing' && (
-          <div className="flex items-center justify-between rounded-lg px-3 py-2 text-xs" style={{ background: 'rgba(255,140,90,0.35)', color: '#fff', border: '1px solid rgba(255,140,90,0.35)' }}>
-            <span>Premove: {premove.from} → {premove.to}</span>
-            <button onClick={() => setPremove(null)} className="inline-flex items-center gap-1 font-bold"><X className="h-3 w-3" /> Cancel</button>
-          </div>
-        )}
+        <PremoveBar queue={pre.queue} notice={pre.notice} onCancel={pre.clear} />
         {oppOffersDraw && phase === 'playing' && (
           <div className="flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-[13px] font-bold" style={{ ...cardStyle, color: PT.text }}>
             <span>{nameOf(player(top))} offers a draw</span>

@@ -1,6 +1,7 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect, Component, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ClockPanel, ConfirmPad, CLOCK, type ClockFaceData } from '@/components/ClockPad';
+import { premoveTargets } from '@/lib/premove';
 import { Chessboard, defaultPieces } from 'react-chessboard';
 import { Chess } from 'chess.js';
 import { normalizeFen, getPieceColorScheme } from '@/lib/utils';
@@ -116,7 +117,11 @@ interface ChessBoardProps {
   premoveMode?: boolean;
   premoveColor?: 'w' | 'b';
   premove?: { from: string; to: string } | null;
+  /** All queued pre-moves (highlighted in order); takes over from `premove` when given. */
+  premoves?: { from: string; to: string }[];
   onPremoveSet?: (premove: { from: string; to: string } | null) => void;
+  /** Cancel every pre-move: right-click on the board, or a tap on an empty square / opponent's piece. */
+  onPremoveCancel?: () => void;
   // Board arrows — e.g. the move actually played vs. the engine's
   // preferred move, shown simultaneously in different colors.
   arrows?: Array<{ from: string; to: string; color?: string }>;
@@ -169,7 +174,9 @@ export function ChessBoard({
   premoveMode = false,
   premoveColor,
   premove,
+  premoves,
   onPremoveSet,
+  onPremoveCancel,
   arrows,
   maxWidthOverride,
   suppressConfirmMoves = false,
@@ -435,6 +442,9 @@ export function ChessBoard({
     if (premoveMode && !practiceMode && piece) {
       const pc = piece.pieceType[0].toLowerCase();
       if (premoveColor && pc !== premoveColor) return false;
+      if (sourceSquare === targetSquare) { setSelectedSquare((prev) => (prev === sourceSquare ? null : sourceSquare)); return false; }
+      setSelectedSquare(null);
+      if (!premoveTargets(positionRef.current, sourceSquare, premoveColor ?? (pc as 'w' | 'b')).includes(targetSquare)) return false;
       onPremoveSet?.({ from: sourceSquare, to: targetSquare });
       return true;
     }
@@ -446,6 +456,9 @@ export function ChessBoard({
     setSelectedSquare(null);
     return tryMove(sourceSquare, targetSquare);
   }, [practiceMode, premoveMode, premoveColor, onPremoveSet, tryMove]);
+  // dots for where the picked piece can pre-move
+  const premoveDots = useMemo(() => (premoveMode && !practiceMode && selectedSquare ? premoveTargets(position, selectedSquare, premoveColor ?? 'w') : []),
+    [premoveMode, practiceMode, selectedSquare, position, premoveColor]);
 
   const canDragPiece = useCallback(({ piece }: { piece: { pieceType: string } | null }) => {
     if (!piece) return false;
@@ -474,16 +487,21 @@ export function ChessBoard({
     if (pendingMove || promotionPending) return;
     if (premoveMode && !practiceMode) {
       const sel = selectedSquareRef.current;
+      const own = !!piece && (!premoveColor || piece.pieceType[0].toLowerCase() === premoveColor);
       if (sel) {
         if (square === sel) { setSelectedSquare(null); return; }
+        // a pre-move the piece can't make: pick the tapped piece instead (or let go)
+        if (!premoveTargets(positionRef.current, sel, (premoveColor ?? 'w')).includes(square)) {
+          setSelectedSquare(own ? square : null);
+          return;
+        }
         onPremoveSet?.({ from: sel, to: square });
         setSelectedSquare(null);
         return;
       }
-      if (piece) {
-        const pc = piece.pieceType[0].toLowerCase();
-        if (!premoveColor || pc === premoveColor) setSelectedSquare(square);
-      }
+      if (own) { setSelectedSquare(square); return; }
+      // an empty square or an opponent's piece: cancel the pre-moves
+      onPremoveCancel?.();
       return;
     }
     if (!practiceMode) return;
@@ -541,10 +559,14 @@ export function ChessBoard({
       styles[selectedSquare] = { background: 'rgba(100, 180, 255, 0.55)', borderRadius: '4px' };
     }
 
-    // Premove highlight
-    if (premove) {
-      styles[premove.from] = { ...(styles[premove.from] || {}), background: 'rgba(255, 140, 90, 0.45)', boxShadow: 'inset 0 0 0 2px rgba(255,140,90,0.9)' };
-      styles[premove.to] = { ...(styles[premove.to] || {}), background: 'rgba(255, 140, 90, 0.55)', boxShadow: 'inset 0 0 0 2px rgba(255,140,90,0.9)' };
+    // Pre-move highlights (each queued one)
+    for (const pm of premoves ?? (premove ? [premove] : [])) {
+      styles[pm.from] = { ...(styles[pm.from] || {}), background: 'rgba(255, 140, 90, 0.40)', boxShadow: 'inset 0 0 0 2px rgba(255,140,90,0.85)' };
+      styles[pm.to] = { ...(styles[pm.to] || {}), background: 'rgba(255, 140, 90, 0.55)', boxShadow: 'inset 0 0 0 2px rgba(255,140,90,0.9)' };
+    }
+    for (const sq of premoveDots) {
+      const b = styles[sq]?.background;
+      styles[sq] = { ...(styles[sq] || {}), background: `radial-gradient(circle, rgba(255,140,90,0.6) 24%, transparent 26%)${b ? `, ${b}` : ''}` };
     }
 
     if (showLegalMoves) {
@@ -575,7 +597,7 @@ export function ChessBoard({
     }
 
     return styles;
-  }, [lastMove, selectedSquare, legalTargets, legalMoveInfo, feedback, moveQuality, showLegalMoves, squareMarks]);
+  }, [lastMove, selectedSquare, legalTargets, legalMoveInfo, feedback, moveQuality, showLegalMoves, squareMarks, premove, premoves, premoveDots]);
 
   const boardKeyRef = useRef(0);
 
@@ -612,6 +634,8 @@ export function ChessBoard({
           )}
         </defs>
       </svg>
+      {/* right-click on the board cancels the pre-moves (like other chess sites) */}
+      <div onContextMenu={premoveMode && (premoves?.length || premove) ? (e) => { e.preventDefault(); setSelectedSquare(null); onPremoveCancel?.(); } : undefined}>
       <BoardErrorBoundary position={position} renderKey={boardKeyRef.current}>
         <Chessboard
           options={{
@@ -645,6 +669,7 @@ export function ChessBoard({
           }}
         />
       </BoardErrorBoundary>
+      </div>
       {fxLive && moveFx && <MoveFxLayer plan={fxLive} pieces={tintedPieces as unknown as Parameters<typeof MoveFxLayer>[0]['pieces']} flipped={flipped} ms={moveFx} />}
 
       {/* Checkmate indicator directly on the board -- gold crown on the winning
