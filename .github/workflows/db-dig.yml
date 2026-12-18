@@ -19,25 +19,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Run the query
-        env: { RK: "${{ secrets.RENDER_API_KEY }}" }
+      - name: Run the query (Oracle server's database)
+        env:
+          OCI_CONFIG: ${{ secrets.OCI_CONFIG }}
+          OCI_API_KEY: ${{ secrets.OCI_API_KEY }}
+          KEY: ${{ secrets.ORACLE_ADMIN_KEY }}
         run: |
           Q="scripts/dig/${{ github.event.inputs.query }}.sql"
           case "${{ github.event.inputs.query }}" in *[!a-z0-9-]*) echo "Bad name"; exit 1;; esac
           [ -f "$Q" ] || { echo "No $Q"; exit 1; }
-          H=(-H "Authorization: Bearer $RK" -H "Accept: application/json")
-          SID=$(curl -fsS "${H[@]}" "https://api.render.com/v1/services?name=chesscoach-api&limit=1" | jq -r '.[0].service.id')
-          DB=$(curl -fsS "${H[@]}" "https://api.render.com/v1/services/$SID/env-vars?limit=100" | jq -r '.[].envVar | select(.key=="DATABASE_URL") | .value')
-          if [ -z "$DB" ]; then
-            for G in $(curl -fsS "${H[@]}" "https://api.render.com/v1/env-groups?limit=100" | jq -r --arg s "$SID" '.[] | (.envGroup // .) | select([.serviceLinks[]?.id] | index($s)) | .id'); do
-              DB=$(curl -fsS "${H[@]}" "https://api.render.com/v1/env-groups/$G" | jq -r '.envVars[]? | select(.key=="DATABASE_URL") | .value'); [ -n "$DB" ] && break
-            done
-          fi
-          [ -n "$DB" ] || { echo "Couldn't find the database address."; exit 1; }
-          echo "::add-mask::$DB"
-          sudo apt-get install -y -qq postgresql-client >/dev/null
+          pip install -q oci cryptography >/dev/null
+          A=$(SERVER_NAME=ChessScout-ARM python3 ops/oracle/create_server.py ip); [ -n "$A" ] || { echo "No server address"; exit 1; }; echo "::add-mask::$A"
+          mkdir -p ~/.ssh && printf '%s' "$KEY" | python3 ops/oracle/pemfix.py > ~/.ssh/k && chmod 600 ~/.ssh/k
           mkdir -p /tmp/out
-          PGOPTIONS='-c default_transaction_read_only=on -c statement_timeout=120000' psql "$DB" -v ON_ERROR_STOP=1 -At -f "$Q" > /tmp/out/result.jsonl
+          ssh -i ~/.ssh/k -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 ubuntu@$A \
+            'source /opt/chessscout/db.secret; PGOPTIONS="-c default_transaction_read_only=on -c statement_timeout=120000" psql "postgresql://chessscout:$DB_PASSWORD@127.0.0.1:5432/chessscout" -v ON_ERROR_STOP=1 -At' < "$Q" > /tmp/out/result.jsonl
+          rm -f ~/.ssh/k
           wc -l /tmp/out/result.jsonl
       - name: Encrypt and push
         run: |
