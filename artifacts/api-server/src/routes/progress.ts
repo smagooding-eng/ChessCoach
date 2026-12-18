@@ -7,7 +7,7 @@
 //  /me/bot-month       wins against this month's scouted bot
 import { Router, type IRouter, type Request, type Response } from "express";
 import { db, gamesTable, usersTable } from "@workspace/db";
-import { and, eq, sql } from "drizzle-orm";
+import { and, inArray, eq, sql } from "drizzle-orm";
 import { requireAuth } from "../middlewares/authMiddleware";
 import { computePhaseAccuracy } from "../lib/phaseAccuracy";
 import { logger } from "../lib/logger";
@@ -84,15 +84,22 @@ function skills(games: G[], me: string) {
 
 router.get("/me/skill-map", requireAuth, async (req: Request, res: Response) => {
   try {
-    const me = await primaryName(req.user!.id);
-    if (!me) { res.json({ now: null, start: null }); return; }
-    const games = (await db.select({ whiteUsername: gamesTable.whiteUsername, blackUsername: gamesTable.blackUsername, reviewData: gamesTable.reviewData, playedAt: gamesTable.playedAt })
-      .from(gamesTable).where(and(eq(gamesTable.username, me), eq(gamesTable.userId, req.user!.id), sql`${gamesTable.reviewData} IS NOT NULL`))
-      .orderBy(gamesTable.playedAt)) as G[];
+    // reviewed games from both linked accounts (Chess.com and Lichess), not just the first one
+    const [u] = await db.select({ c: usersTable.chesscomUsername, l: usersTable.lichessUsername }).from(usersTable).where(eq(usersTable.id, req.user!.id)).limit(1);
+    const names = [u?.c, u?.l].filter(Boolean).map((n) => String(n).toLowerCase());
+    if (!names.length) { res.json({ now: null, start: null }); return; }
+    const rows = (await db.select({ username: gamesTable.username, whiteUsername: gamesTable.whiteUsername, blackUsername: gamesTable.blackUsername, reviewData: gamesTable.reviewData, playedAt: gamesTable.playedAt })
+      .from(gamesTable).where(and(inArray(gamesTable.username, names), eq(gamesTable.userId, req.user!.id), sql`${gamesTable.reviewData} IS NOT NULL`))
+      .orderBy(gamesTable.playedAt));
+    // the member's side as "@me" whichever account the game is from
+    const games: G[] = rows.map((g) => {
+      const me = String(g.username || '').toLowerCase();
+      return { ...g, whiteUsername: g.whiteUsername.toLowerCase() === me ? '@me' : g.whiteUsername, blackUsername: g.blackUsername.toLowerCase() === me ? '@me' : g.blackUsername };
+    });
     if (games.length < 3) { res.json({ now: null, start: null, games: games.length }); return; }
     // now = your latest games; start = your first ones (once there are enough to compare)
     const n = Math.max(3, Math.min(20, Math.floor(games.length / 2)));
-    res.json({ now: skills(games.slice(-n), me), start: games.length >= 8 ? skills(games.slice(0, n), me) : null, games: games.length });
+    res.json({ now: skills(games.slice(-n), '@me'), start: games.length >= 8 ? skills(games.slice(0, n), '@me') : null, games: games.length });
   } catch (err) { logger.error({ err }, "[skill-map] failed"); res.status(500).json({ error: "Failed" }); }
 });
 
