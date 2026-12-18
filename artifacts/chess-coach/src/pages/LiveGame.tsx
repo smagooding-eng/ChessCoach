@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CountryFlag } from '@/components/CountryFlag';
 import { rememberPlayedGame } from '@/lib/lastLichessGame';
 import { ShareButton, SHARE_BASE } from '@/components/ShareButton';
@@ -6,6 +6,8 @@ import { RatePlayCard } from '@/components/RatePlayCard';
 import { ChessBoard } from '@/components/ChessBoard';
 import { EvalBar, MaterialStrip } from '@/components/GameStatusStrip';
 import { Chess } from 'chess.js';
+import { usePremoves, applyPremoves } from '@/lib/premove';
+import { PremoveBar } from '@/components/PremoveBar';
 import type { useLivePlay } from '@/hooks/use-live-play';
 import { Flag, Undo2, ArrowLeft, Trophy, Clock, Handshake, X, WifiOff, BookOpen, RotateCcw, UserPlus, Check } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
@@ -75,7 +77,7 @@ function PlayerStrip({ p, ms, active, isYou, awayMs }: { p: { username: string; 
 }
 
 export function LiveGame({ live, onLeave }: { live: ReturnType<typeof useLivePlay>; onLeave: () => void }) {
-  const { game, color, move, resign, premove, setPremove, offerDraw, acceptDraw, declineDraw, serverOffset, notice, offerRematch, declineRematch, connected } = live;
+  const { game, color, move, resign, offerDraw, acceptDraw, declineDraw, serverOffset, notice, offerRematch, declineRematch, connected } = live;
   const [, navigate] = useLocation();
   const [tick, setTick] = useState(0);
   const [confirmEl, setConfirmEl] = useState<HTMLDivElement | null>(null);
@@ -144,21 +146,18 @@ export function LiveGame({ live, onLeave }: { live: ReturnType<typeof useLivePla
   const browsePositions = useMemo(() => positionsFromSan(game?.sanMoves ?? []), [game?.sanMoves]);
   const browser = useMoveBrowser(browsePositions, game?.id);
 
-  // When it becomes our turn and we have a stored premove, attempt to play it.
-  const lastFenForPremove = useRef<string | null>(null);
-  useEffect(() => {
-    if (!game || !color || game.status !== 'active') return;
-    if (game.turn !== color) return;
-    if (!premove) return;
-    if (lastFenForPremove.current === game.fen) return;
-    lastFenForPremove.current = game.fen;
-    try {
-      const c = new Chess(game.fen);
-      const m = c.move({ from: premove.from, to: premove.to, promotion: 'q' });
-      if (m) move(m.san);
-    } catch {}
-    setPremove(null);
-  }, [game?.fen, game?.turn, game?.status, color, premove, move, setPremove]);
+  // Pre-moves (lib/premove): a queue played one per turn as soon as it's ours; the board
+  // shows them made. A pre-move is sent like any move (shown at once, the server decides).
+  const preSent = !!sentMove && !!game && game.fen === sentMove.fromFen;
+  const playPremove = useCallback(({ from, to, san, fen }: { from: string; to: string; san: string; fen: string }) => {
+    try { const c = new Chess(fen); if (c.move(san)) setSentMove({ fromFen: fen, fen: c.fen(), from, to }); } catch { /* the server decides */ }
+    move(san);
+  }, [move]);
+  const pre = usePremoves({
+    fen: game?.fen, planFen: preSent ? sentMove!.fen : game?.fen, color, gameKey: game?.id,
+    myTurn: !!game && game.status === 'active' && game.turn === color && connected && !preSent,
+    active: !!game && game.status === 'active', play: playPremove,
+  });
 
   // The ending (checkmate banner, result card, notices) only once the final move has been
   // drawn and has landed on the board: shortly after the finished position arrives.
@@ -325,13 +324,7 @@ export function LiveGame({ live, onLeave }: { live: ReturnType<typeof useLivePla
       {finished && notice && (
         <div className="rounded-lg px-3 py-2 text-xs font-bold" style={{ background: 'rgba(255,255,255,0.06)', color: TEXT_LIGHT }}>{notice}</div>
       )}
-      {premove && !isPlayerTurn && (
-        <div className="flex items-center justify-between rounded-lg px-3 py-2 text-xs"
-          style={{ background: 'rgba(255,140,90,0.35)', color: '#ffffff', border: '1px solid rgba(255,140,90,0.35)' }}>
-          <span>Premove: {premove.from} → {premove.to}</span>
-          <button onClick={() => setPremove(null)} className="font-bold inline-flex items-center gap-1"><X className="w-3 h-3" /> Cancel</button>
-        </div>
-      )}
+      <PremoveBar queue={pre.queue} notice={pre.notice} onCancel={pre.clear} />
       {opponentOfferedDraw && (
         <div className="rounded-lg p-3 space-y-2"
           style={{ background: PT.greenSoft, border: `1px solid ${PT.greenLine}` }}>
@@ -386,7 +379,7 @@ export function LiveGame({ live, onLeave }: { live: ReturnType<typeof useLivePla
       <MaterialStrip fen={game.fen} color={youAreWhite ? 'b' : 'w'} className="px-1" />
 
       <ChessBoard
-        fen={browser.viewing && browser.fen ? browser.fen : shownFen}
+        fen={browser.viewing && browser.fen ? browser.fen : pre.queue.length ? applyPremoves(shownFen, pre.queue) : shownFen}
         flipped={!youAreWhite}
         practiceMode={isPlayerTurn && !pending && !browser.viewing}
         expectedMoveSan={null}
@@ -395,8 +388,9 @@ export function LiveGame({ live, onLeave }: { live: ReturnType<typeof useLivePla
         moveQuality={null}
         premoveMode={(!isPlayerTurn || pending) && game.status === 'active' && connected && !browser.viewing}
         premoveColor={color}
-        premove={premove}
-        onPremoveSet={(p) => setPremove(p)}
+        premoves={pre.queue}
+        onPremoveSet={(p) => { if (p) pre.add(p); else pre.clear(); }}
+        onPremoveCancel={pre.clear}
         confirmTarget={confirmEl}
         boardOverlay={finished && !browser.viewing ? (
           <GameOverOverlay
