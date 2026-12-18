@@ -17,6 +17,7 @@ import {
 } from "@workspace/api-zod";
 import { fetchChessComGames, extractGameMetadata, parsePgnMoves, extractOpeningFromPgn, extractStartFen, fetchChessComArchiveList, fetchChessComGamesForArchive } from "../lib/chesscom";
 import { fetchLichessGames, extractLichessGameMetadata } from "../lib/lichess";
+import { asInteractive } from "../lib/engineAnalysis";
 import { analyzeMoves, analyzeSingleMove, reviewFullGame, analyzeGamePgn, fillCoachGaps, type MoveReview } from "../lib/openaiAnalysis";
 import { randomUUID } from "crypto";
 import type { Logger } from "pino";
@@ -2431,7 +2432,8 @@ router.post("/games/:id/review", async (req, res): Promise<void> => {
 
   res.json({ status: "pending", jobId });
   // ?engine=1 (Learn Path reviews): the engine review only, no AI coach
-  runReviewJob(params.data.id, jobId, req.log, req.query.engine === "1").catch(() => {});
+  // a member is waiting on this one: it goes ahead of background reviews
+  asInteractive(() => runReviewJob(params.data.id, jobId, req.log, req.query.engine === "1")).catch(() => {});
 });
 
 // ── One free AI game review (the Instagram link: chessscout.net/review) ─────────

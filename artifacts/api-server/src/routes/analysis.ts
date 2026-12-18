@@ -13,7 +13,7 @@ import {
 } from "@workspace/api-zod";
 import { analyzePlayerGames, computeGroundedWeaknesses } from "../lib/openaiAnalysis";
 import { trackAiUsage, AI_FEATURES } from "../lib/aiUsageTracker";
-import { accuracyFromAvgLoss, evaluateAllPositions, classifyFromWinPctLoss, winPct, isSacrificialMove } from "../lib/engineAnalysis";
+import { accuracyFromAvgLoss, evaluateAllPositions, asInteractive, classifyFromWinPctLoss, winPct, isSacrificialMove } from "../lib/engineAnalysis";
 import { computePhaseAccuracy } from "../lib/phaseAccuracy";
 import { randomUUID } from "crypto";
 import type { Logger } from "pino";
@@ -1343,7 +1343,7 @@ router.post("/analysis/analyze-moves", async (req: Request, res: Response): Prom
       uciMoves.push({ from: result.from, to: result.to });
     }
 
-    const evals = await evaluateAllPositions(fens);
+    const evals = await asInteractive(() => evaluateAllPositions(fens));
 
     const results: { moveIndex: number; san: string; classification: string; cpLoss: number }[] = [];
     for (let i = 0; i < moves.length; i++) {
