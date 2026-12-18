@@ -2,7 +2,7 @@ import { Router, type IRouter, type Request, type Response } from "express";
 import { db, seoArticlesTable } from "@workspace/db";
 import { eq, desc, sql } from "drizzle-orm";
 import { logger } from "../lib/logger";
-import { SEO_PAGES, availableLangs, localizedPath } from "../lib/seoPages";
+import { SEO_PAGES, VS_PAGES, availableLangs, localizedPath } from "../lib/seoPages";
 import { listOpenings, listTraps } from "../lib/publicChessPages";
 
 const router: IRouter = Router();
@@ -11,7 +11,7 @@ const SITE = "https://chessscout.net";
 
 // The public /chess-tactics pages (one per pattern; keep in step with
 // chess-coach/src/lib/tactics.ts).
-const TACTICS = ["fork", "pin", "skewer", "discovered", "double-check", "removing-defender", "hanging", "trapped", "deflection", "decoy", "overloading", "intermezzo", "x-ray", "clearance", "interference", "quiet-move", "sacrifice", "f7-attack", "mate-in-1", "mate-in-2", "mate-in-3", "back-rank", "smothered", "anastasia", "arabian", "boden", "hook", "double-bishop", "dovetail", "greek-gift", "promotion", "underpromotion", "passed-pawn", "breakthrough", "zugzwang", "rook-endgame", "queen-endgame", "minor-endgame"];
+export const TACTICS = ["fork", "pin", "skewer", "discovered", "double-check", "removing-defender", "hanging", "trapped", "deflection", "decoy", "overloading", "intermezzo", "x-ray", "clearance", "interference", "quiet-move", "sacrifice", "f7-attack", "mate-in-1", "mate-in-2", "mate-in-3", "back-rank", "smothered", "anastasia", "arabian", "boden", "hook", "double-bishop", "dovetail", "greek-gift", "promotion", "underpromotion", "passed-pawn", "breakthrough", "zugzwang", "rook-endgame", "queen-endgame", "minor-endgame"];
 
 // Static pages worth indexing. Deliberately does NOT include anything
 // behind ProtectedRoute (Openings, Traps, Endgames, Puzzles, etc.) --
@@ -20,10 +20,6 @@ const TACTICS = ["fork", "pin", "skewer", "discovered", "double-check", "removin
 const STATIC_URLS: { path: string; changefreq: string; priority: string }[] = [
   { path: "/learn", changefreq: "weekly", priority: "0.7" },
   { path: "/tournaments", changefreq: "daily", priority: "0.7" },
-  { path: "/vs/aimchess", changefreq: "monthly", priority: "0.6" },
-  { path: "/vs/improve-my-chess", changefreq: "monthly", priority: "0.6" },
-  { path: "/vs/free-chess-analysis", changefreq: "monthly", priority: "0.6" },
-  { path: "/vs/chess-com-game-review", changefreq: "monthly", priority: "0.6" },
   { path: "/privacy", changefreq: "yearly", priority: "0.3" },
   { path: "/terms", changefreq: "yearly", priority: "0.3" },
 ];
@@ -40,7 +36,7 @@ function urlEntry(loc: string, changefreq: string, priority: string, lastmod?: s
 // /learn index. Falls back to just the static entries if the DB query
 // fails, rather than taking the whole sitemap down.
 router.get("/sitemap.xml", async (_req: Request, res: Response) => {
-  const staticXml = STATIC_URLS.map((u) => urlEntry(`${SITE}${u.path}`, u.changefreq, u.priority));
+  const staticXml = [...STATIC_URLS, ...VS_PAGES.map((v) => ({ path: v.path, changefreq: "monthly", priority: "0.6" }))].map((u) => urlEntry(`${SITE}${u.path}`, u.changefreq, u.priority));
 
   let articleXml: string[] = [];
   try {

@@ -6,14 +6,16 @@ ChessScout.net is a chess site and app where people play and improve in one plac
 
 ## Pricing
 
-- Free, forever, no card: live and daily games, challenges with friends, tournaments (join and create), ten practice bots (400 to 3000), unlimited puzzles, unlimited game import from Chess.com and Lichess with Stockfish review, weaknesses from your reviewed games, unlimited opponent scouting (record, openings, head-to-head), Opening Trainer, chess traps, Local Play, the Beginner Path and Chess for Kids.
+- Free, forever, no card: live and daily games, challenges with friends, tournaments (join and create), ten practice bots (400 to 3000), unlimited puzzles, unlimited game import from Chess.com and Lichess with Stockfish review, weaknesses from your reviewed games, the 10-level Learn Path, the Skill Map and weekly report card, Today's 3 (three daily puzzles from your own mistakes), badges, unlimited opponent scouting (record, openings, head-to-head), Opening Trainer, chess traps, Local Play, the Beginner Path and Chess for Kids.
 - Pro, $5/month, cancel anytime: AI coach on every reviewed game, patterns across all your games, personalized courses built from your mistakes, AI scouting reports, Scan Position (photo of a board to a position), AI puzzle explanations, natural-voice lessons, and Pro tournaments.
 
 ## What it's good for
 
 - Playing chess online free: live games with matchmaking (ranked or casual), daily games, challenge links, arena and knockout tournaments.
 - Kids and beginners: Chess for Kids teaches one piece at a time through nine worlds; the Beginner Path teaches adults from the rules up. Teacher Approved on Google Play.
-- Improving: free Stockfish review of every game, including Chess.com and Lichess games; Pro finds the mistakes you repeat across games.
+- Improving: free Stockfish review of every game, including Chess.com and Lichess games, with every move graded; Pro adds a plain-English AI coach on every move and finds the mistakes you repeat across games.
+- A plan for what to learn next: the Learn Path has 10 levels (Pawn, Knight, Bishop, Rook, Queen, King, then Bronze, Silver, Gold and Emerald King). Each level has a tactic lesson, puzzles, an opening for White and one for Black, a trap, and a practice bot to beat (about 400 at Level 1 up to about 3000 at Level 10). Free.
+- Seeing progress: the Skill Map scores your openings, tactics and endgames from your own games and shows the change since you started; a weekly report card sums up your week; Today's 3 gives three puzzles a day from your own games, each linked to the game it came from. Badges are earned for milestones, for openings played and for tactics in your games. All free.
 - Preparing for an opponent: scout any Chess.com or Lichess username.
 - Clubs, schools and teachers: create a private tournament and share the link.
 - Non-English speakers: the site and app are available in 28 languages, including Spanish, Portuguese, French, German, Russian, Turkish, Arabic, Persian, Hindi, Indonesian, Japanese, Korean and Chinese.
@@ -24,6 +26,14 @@ ChessScout.net is a chess site and app where people play and improve in one plac
 - Play chess online: https://chessscout.net/play-chess-online
 - Chess for kids: https://chessscout.net/chess-for-kids
 - Learn chess (beginners): https://chessscout.net/learn-chess
+- Learn chess step by step (the 10-level Learn Path): https://chessscout.net/learn-chess-step-by-step
+- A chess improvement plan from your own games (Skill Map, report card, Today's 3): https://chessscout.net/chess-improvement-plan
+- Best free chess game review tools, compared: https://chessscout.net/best-free-chess-game-review
+- Review Chess.com games free: https://chessscout.net/review-chess-com-games-free
+- Analyze Lichess games: https://chessscout.net/analyze-lichess-games
+- How to stop blundering: https://chessscout.net/how-to-stop-blundering
+- Find your chess weaknesses: https://chessscout.net/find-chess-weaknesses
+- Puzzles from your own games: https://chessscout.net/chess-puzzles-from-your-games
 - Chess puzzles: https://chessscout.net/chess-puzzles
 - Chess tournaments: https://chessscout.net/chess-tournaments
 - Analyze Chess.com and Lichess games: https://chessscout.net/chess-game-analysis
@@ -45,7 +55,7 @@ ChessScout.net is a chess site and app where people play and improve in one plac
   - Analyze a chess position from a photo: https://chessscout.net/learn/analyze-chess-position-from-photo
 - Pricing: https://chessscout.net/pricing
 - Android app: https://play.google.com/store/apps/details?id=net.chessscout.app
-- Comparisons: https://chessscout.net/vs/aimchess, https://chessscout.net/vs/improve-my-chess, https://chessscout.net/vs/free-chess-analysis
+- Honest comparisons: https://chessscout.net/vs/chess-com-game-review, https://chessscout.net/vs/aimchess, https://chessscout.net/vs/chessable, https://chessscout.net/vs/lichess-insights, https://chessscout.net/vs/improve-my-chess, https://chessscout.net/vs/free-chess-analysis
 - Other languages: https://chessscout.net/es, https://chessscout.net/pt, https://chessscout.net/fr, https://chessscout.net/de and others (same pages under /<language>/)
 
 ## Contact
