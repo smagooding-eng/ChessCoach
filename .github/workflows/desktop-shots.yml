@@ -47,9 +47,27 @@ jobs:
         run: |
           mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1.47.2 >/dev/null
           npx playwright install --with-deps chromium
+      - name: Sign in for this run (Oracle database)
+        env:
+          OCI_CONFIG: ${{ secrets.OCI_CONFIG }}
+          OCI_API_KEY: ${{ secrets.OCI_API_KEY }}
+          KEY: ${{ secrets.ORACLE_ADMIN_KEY }}
+        run: |
+          [ -n "$OCI_CONFIG" ] && [ -n "$KEY" ] || { echo "No Oracle secrets."; exit 0; }
+          pip install -q oci cryptography >/dev/null
+          A=$(SERVER_NAME=ChessScout-ARM python3 ops/oracle/create_server.py ip); [ -n "$A" ] || exit 0; echo "::add-mask::$A"
+          mkdir -p ~/.ssh && printf '%s' "$KEY" | python3 ops/oracle/pemfix.py > ~/.ssh/k && chmod 600 ~/.ssh/k
+          R="ssh -i $HOME/.ssh/k -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 ubuntu@$A"
+          T=$(openssl rand -hex 32); echo "::add-mask::$T"
+          $R "sudo -u postgres psql -d chessscout -qtA -v ON_ERROR_STOP=1" <<SQL >/dev/null
+          INSERT INTO sessions (sid, sess, expire) SELECT '$T', json_build_object('user', (to_jsonb(json_build_object('id', u.id, 'firstName', u.first_name, 'lastName', u.last_name, 'profileImageUrl', u.profile_image_url, 'chesscomUsername', u.chesscom_username, 'lichessUsername', u.lichess_username, 'scoutUsername', u.scout_username, 'isAdmin', true, 'inviteCode', u.invite_code, 'emailVerified', true)) || jsonb_build_object('email', u.email))), now() + interval '2 hours' FROM users u WHERE u.is_admin = true ORDER BY (SELECT count(*) FROM games g WHERE g.user_id = u.id) DESC LIMIT 1;
+          SQL
+          { echo "DESKTOP_SHOT_TOKEN=$T"; echo "SHOT_REMOTE=$R"; echo "ORACLE_SIGNED_IN=1"; } >> "$GITHUB_ENV"
+          echo "Signed in for this run (Oracle)."
       - name: Sign in for this run
         # A short-lived login for the admin account with the most games, made in the database just
         # for this run and deleted at the end, so signed-in pages never depend on an expiring token.
+        if: env.ORACLE_SIGNED_IN != '1'
         env: { RK: "${{ secrets.RENDER_API_KEY }}" }
         run: |
           [ -n "$RK" ] || { echo "No RENDER_API_KEY: signed-in pages use the saved token."; exit 0; }
@@ -87,6 +105,8 @@ jobs:
         if: always()
         run: |
           [ -n "$SHOT_DB" ] && [ -n "$DESKTOP_SHOT_TOKEN" ] && psql "$SHOT_DB" -qtA -c "DELETE FROM sessions WHERE sid = '$DESKTOP_SHOT_TOKEN'" >/dev/null && echo "Signed out." || true
+          [ -n "$SHOT_REMOTE" ] && [ -n "$DESKTOP_SHOT_TOKEN" ] && echo "DELETE FROM sessions WHERE sid = '$DESKTOP_SHOT_TOKEN';" | $SHOT_REMOTE "sudo -u postgres psql -d chessscout -qtA" >/dev/null && echo "Signed out." || true
+          rm -f ~/.ssh/k
       - name: Encrypt and push
         run: |
           cd /tmp
