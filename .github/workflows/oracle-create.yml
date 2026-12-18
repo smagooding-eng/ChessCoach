@@ -6,6 +6,8 @@ name: Create Oracle server
 on:
   schedule: [{ cron: "17 */3 * * *" }]
   workflow_dispatch:
+    inputs:
+      rounds: { description: 'How many one-minute attempts (340 = about 6 hours)', required: false, default: '340' }
 concurrency: { group: oracle-create, cancel-in-progress: false }
 permissions: { contents: read, actions: write }
 jobs:
@@ -23,7 +25,7 @@ jobs:
         run: |
           if [ -z "$OCI_CONFIG" ] || [ -z "$OCI_API_KEY" ] || [ -z "$ORACLE_ADMIN_KEY" ]; then echo "Secrets not set yet; skipping."; exit 0; fi
           pip install -q oci cryptography
-          set -o pipefail; python3 ops/oracle/create_server.py create 340 2>&1 | tee try.log
+          set -o pipefail; python3 -u ops/oracle/create_server.py create ${{ inputs.rounds || '340' }} 2>&1 | tee try.log
       - name: Keep going
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
