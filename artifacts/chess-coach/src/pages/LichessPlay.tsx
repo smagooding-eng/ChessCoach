@@ -586,7 +586,7 @@ export function LichessPlay() {
               ? <Link href="/daily" className="block w-full rounded-xl py-3 text-[14px] font-extrabold" style={saving === 'saved' ? ghostBtn : greenBtn}>Daily games</Link>
               : <button onClick={newGame} className="w-full rounded-xl py-3 text-[14px] font-extrabold" style={saving === 'saved' ? ghostBtn : greenBtn}>New game</button>}
             <a href={LICHESS_TEAM_URL} target="_blank" rel="noreferrer" className="block pt-1 text-[12.5px] font-bold underline" style={{ color: PT.green }}>♞ Join the ChessScout team on Lichess</a>
-            <NotifyPrompt id="aftergame" reason="Play daily games on Lichess? Turn on notifications and we'll tell you when it's your move." />
+            <NotifyPrompt id="aftergame" reason="Tomorrow's 3 puzzles come from the mistakes in today's games. Turn on notifications and we'll remind you once a day, at the time you usually play." />
           </div>
         )}
         {error && <p className="text-center text-[13px]" style={{ color: PT.red }}>{error}</p>}

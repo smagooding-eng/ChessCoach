@@ -26,7 +26,7 @@ const LAST_ACTIVITY = sql`GREATEST(
 )`;
 
 interface ReviewMove { color?: string; classification?: string }
-interface Found { reviewed: number; total: number; latest: { id: number; opp: string } | null; best: { id: number; acc: number; opp: string } | null; worst: { id: number; blunders: number; opp: string } | null }
+interface Found { reviewed: number; total: number; latest: { id: number; opp: string } | null; best: { id: number; acc: number; opp: string } | null; worst: { id: number; blunders: number; opp: string } | null; missed?: { opp: string } | null }
 
 /** What their reviewed games show (their own side only). */
 async function findings(userId: string): Promise<Found> {
@@ -55,7 +55,18 @@ async function findings(userId: string): Promise<Found> {
     const blunders = moves.filter((m) => m.color === (white ? 'white' : 'black') && (m.classification === 'blunder' || m.classification === 'missed_win')).length;
     if (blunders > 0 && (!worst || blunders > worst.blunders)) worst = { id: g.id, blunders, opp };
   }
-  return { reviewed: games.length, total: all?.n ?? 0, latest, best, worst };
+  // A puzzle made from one of their own games: the move they missed, waiting in Today's 3.
+  let missed: { opp: string } | null = null;
+  try {
+    const pz = rowsOf<{ username: string; white_username: string; black_username: string }>(await db.execute(sql`
+      SELECT g.username, g.white_username, g.black_username FROM puzzles p JOIN games g ON g.id = p.game_id
+      WHERE p.source = 'game' AND NOT p.archived AND g.user_id = ${userId} ORDER BY g.played_at DESC LIMIT 1`))[0];
+    if (pz) {
+      const me = String(pz.username || '').toLowerCase();
+      missed = { opp: String(pz.white_username || '').toLowerCase() === me ? pz.black_username : pz.white_username };
+    }
+  } catch { /* none */ }
+  return { reviewed: games.length, total: all?.n ?? 0, latest, best, worst, missed };
 }
 
 export function firstReviewHtml(name: string | null, f: Found, unsubUrl: string): string {
@@ -73,6 +84,7 @@ export function firstReviewHtml(name: string | null, f: Found, unsubUrl: string)
     });
   }
   const items: { glyph: string; title: string; text: string }[] = [];
+  if (f.missed) items.push({ glyph: '&#9816;', title: `The move you missed against ${escapeHtml(f.missed.opp)}`, text: `It's waiting in your 3 puzzles for today, made from your own games. Can you find it this time? <a href="${EMAIL.site}/daily-three" style="color:${EMAIL.green};font-weight:700;">Try it &rarr;</a>` });
   if (f.best) items.push({ glyph: '&#9819;', title: `Your best game: ${f.best.acc}% accuracy`, text: `Against ${escapeHtml(f.best.opp)}. <a href="${EMAIL.site}/games/${f.best.id}" style="color:${EMAIL.green};font-weight:700;">See what you did right &rarr;</a>` });
   if (f.worst) items.push({ glyph: '&#9822;', title: `${f.worst.blunders} blunder${f.worst.blunders > 1 ? 's' : ''} in one game`, text: `Against ${escapeHtml(f.worst.opp)}. <a href="${EMAIL.site}/games/${f.worst.id}" style="color:${EMAIL.green};font-weight:700;">See each one and the better move &rarr;</a>` });
   // the Chrome extension (desktop Chess.com players)
@@ -86,7 +98,7 @@ export function firstReviewHtml(name: string | null, f: Found, unsubUrl: string)
       items.length ? emailFeatures(items) : '',
       emailP('Your coach also picks out the mistakes you make most, so you know what to work on.', { center: true, mb: 22 }),
     ].join(''),
-    cta: { label: 'See your reviews &rarr;', href: `${EMAIL.site}/games` },
+    cta: f.missed ? { label: 'Find the move I missed &rarr;', href: `${EMAIL.site}/daily-three` } : { label: 'See your reviews &rarr;', href: `${EMAIL.site}/games` },
     footerNote: "You're getting this because you joined ChessScout.net yesterday. We only send this once.",
     unsubscribeUrl: unsubUrl,
   });
@@ -113,7 +125,7 @@ export async function runFirstReviewEmails(): Promise<void> {
         const name = (u.first_name || '').trim().split(/\s+/)[0] || null;
         let sent = false;
         if (u.email && !u.email_opt_out) {
-          const subject = f.reviewed ? (name ? `${name}, your game reviews are ready` : 'Your game reviews are ready') : (name ? `${name}, your games are ready to review` : 'Your games are ready to review');
+          const subject = f.missed?.opp ? (name ? `${name}, can you find the move you missed vs ${f.missed.opp}?` : `Can you find the move you missed vs ${f.missed.opp}?`) : f.reviewed ? (name ? `${name}, your game reviews are ready` : 'Your game reviews are ready') : (name ? `${name}, your games are ready to review` : 'Your games are ready to review');
           const html = await trackHtml(firstReviewHtml(name, f, unsubscribeUrl(u.id)), { kind: 'drip', template: 'first_review_ready', email: u.email, userId: u.id, subject });
           await sendEmail({ to: u.email, subject, html, headers: unsubscribeHeaders(u.id) });
           sent = true;

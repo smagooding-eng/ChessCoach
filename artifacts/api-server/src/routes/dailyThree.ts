@@ -225,7 +225,8 @@ export async function sendDailyThreeReminders(): Promise<void> {
       SELECT s.user_id, COALESCE(u.h, 23) AS h FROM subs s LEFT JOIN usual u ON u.user_id = s.user_id
       WHERE COALESCE(u.h, 23) = ${hourUtc}
         AND EXISTS (SELECT 1 FROM games g WHERE g.user_id = s.user_id)
-        AND EXISTS (SELECT 1 FROM daily_three d0 WHERE d0.user_id = s.user_id)
+        AND (EXISTS (SELECT 1 FROM daily_three d0 WHERE d0.user_id = s.user_id)
+             OR EXISTS (SELECT 1 FROM puzzles p JOIN games gp ON gp.id = p.game_id WHERE p.source = 'game' AND NOT p.archived AND gp.user_id = s.user_id))
         AND NOT EXISTS (SELECT 1 FROM daily_three d WHERE d.user_id = s.user_id AND d.day >= (now() AT TIME ZONE 'UTC')::date - 1 AND d.done_at > now() - interval '20 hours')
         AND NOT EXISTS (SELECT 1 FROM daily_three_reminders r WHERE r.user_id = s.user_id AND r.sent_at > now() - interval '20 hours')`));
     if (!rows.length) return;
@@ -237,7 +238,7 @@ export async function sendDailyThreeReminders(): Promise<void> {
       await notifyUser(userId, {
         kind: "daily_three",
         title: streak > 0 ? `Keep your ${streak}-day streak` : "Your 3 puzzles for today",
-        body: "Three positions from your own games, where the better move was there to find. About 2 minutes.",
+        body: "Three positions from your own games, where you missed the better move. About 2 minutes.",
         url: "/daily-three",
       }).catch(() => {});
     }

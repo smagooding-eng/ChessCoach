@@ -186,7 +186,7 @@ export function DashboardRedesign() {
         <div className="lg:col-span-2 empty:hidden"><EmailVerifyBanner /></div>
         <MaintenanceBanner className="lg:col-span-2" />
         {authUser && <ExtensionCard className="lg:col-span-2" />}
-        <NotifyPrompt id="home" className="lg:col-span-2" reason="Get a heads-up when your games are reviewed, a friend challenges you, or it's your move in a daily game." />
+        <NotifyPrompt id="home" className="lg:col-span-2" reason="Your 3 puzzles a day come from the mistakes in your own games. Turn on notifications for one reminder a day, plus a heads-up when a game of yours is reviewed." />
         {/* First week: the deciding move of their last game, today's 3 and the trial, at the top */}
         {/* After that: today's 3, at the top while it's not done for the day */}
         {authUser && <StartHereCard className="lg:col-span-2" card={CARD} border={BORDER} muted={MUTED} fallback={<TodaysThreeCard className="lg:col-span-2" card={CARD} border={BORDER} muted={MUTED} />} />}

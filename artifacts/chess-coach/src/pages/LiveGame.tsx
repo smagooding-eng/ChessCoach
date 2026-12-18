@@ -444,7 +444,7 @@ export function LiveGame({ live, onLeave }: { live: ReturnType<typeof useLivePla
       <div className="space-y-3 lg:hidden">{messages}</div>
 
       {resultBanner}
-      {finished && <NotifyPrompt id="aftergame" reason="Want rematches and challenges even when the app is closed? Turn on notifications." />}
+      {finished && <NotifyPrompt id="aftergame" reason="Tomorrow's 3 puzzles come from the mistakes in today's games. Turn on notifications and we'll remind you once a day, at the time you usually play." />}
     </div>
   );
 }

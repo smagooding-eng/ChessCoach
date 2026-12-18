@@ -142,6 +142,21 @@ export function OnboardingStartModal({ username: initialUsername, platform: init
     navigate(`/games/${latest.id}?review=1&first=1`, { replace: true } as never);
   };
 
+  // Nobody should leave day one without seeing a review of their own: once their last game is
+  // ready, open it on its own after a short countdown (the dashboard link still cancels it).
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const [autoOff, setAutoOff] = useState(false);
+  useEffect(() => {
+    if (status !== 'ready' || !latest || autoOff || countdown !== null) return;
+    setCountdown(5);
+  }, [status, latest, autoOff, countdown]);
+  useEffect(() => {
+    if (countdown === null || autoOff) return;
+    if (countdown <= 0) { reviewLatest(); return; }
+    const t = setTimeout(() => setCountdown((c) => (c === null ? c : c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [countdown, autoOff]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (status === 'need-username') {
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center px-4" style={{ background: 'rgba(0,0,0,0.72)', backdropFilter: 'blur(6px)' }}>
@@ -245,10 +260,10 @@ export function OnboardingStartModal({ username: initialUsername, platform: init
         </div>
 
         {canAsk && (
-          <div className="rounded-[16px] p-3.5" style={{ background: 'rgba(129,182,76,.10)', border: '1px solid rgba(129,182,76,.3)' }}>
+          <div className="rounded-[16px] p-3.5" style={{ background: '#212B2D', border: '1px solid rgba(255,255,255,.10)' }}>
             <p className="text-[14px] font-extrabold" style={{ color: TEXT_LIGHT }}>Get told when your report is ready</p>
             <p className="mt-0.5 text-[12.5px] leading-snug" style={{ color: TEXT_MUTED }}>Reviewing all your games takes a little while. We'll notify you when it's done, and each time a new game of yours is reviewed.</p>
-            <button onClick={() => { void push.subscribe(); }} disabled={push.loading} className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-[12px] py-2.5 text-[14px] font-extrabold disabled:opacity-60" style={BTN}>
+            <button onClick={() => { setAutoOff(true); void push.subscribe(); }} disabled={push.loading} className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-[12px] py-2.5 text-[14px] font-extrabold disabled:opacity-60" style={BTN}>
               <Bell size={15} /> Turn on notifications
             </button>
           </div>
@@ -268,9 +283,9 @@ export function OnboardingStartModal({ username: initialUsername, platform: init
         )}
 
         <button onClick={reviewLatest} disabled={!imported || !latest} className="w-full py-3.5 rounded-[14px] font-extrabold text-[15px] disabled:opacity-60" style={BTN}>
-          {imported && latest ? 'See the move that decided your last game' : 'Getting your last game\u2026'}
+          {imported && latest ? (countdown !== null && !autoOff && countdown > 0 ? `Opening your review in ${countdown}\u2026` : 'See the move that decided your last game') : 'Getting your last game\u2026'}
         </button>
-        <button onClick={finish} className="block w-full text-center text-[13px] font-bold underline" style={{ color: TEXT_MUTED }}>Go to my dashboard instead</button>
+        <button onClick={() => { setAutoOff(true); finish(); }} className="block w-full text-center text-[13px] font-bold underline" style={{ color: TEXT_MUTED }}>Go to my dashboard instead</button>
       </div>
     </div>
   );

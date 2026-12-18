@@ -137,7 +137,7 @@ export function HomeClean() {
 
         <Link href="/play" className="cs-cta">Play</Link>
 
-        <NotifyPrompt id="home" reason="Get told when your games are reviewed." />
+        <NotifyPrompt id="home" reason="Your 3 puzzles a day come from the mistakes in your own games. Turn on notifications for one reminder a day, plus a heads-up when a game of yours is reviewed." />
 
         {/* puzzles */}
         <Link href="/puzzles/hub" className="flex items-center gap-3 rounded-[12px] p-3.5 active:scale-[.99]" style={{ background: PANEL }}>
