@@ -1,17 +1,16 @@
--- The admin's games with a full AI coach review and report, for the Pro demo (usernames NOT exported). Read-only.
-WITH me AS (SELECT id FROM users WHERE is_admin ORDER BY created_at LIMIT 1),
-c AS (
+-- The owner's main account (by id): best Pro-reviewed games for the Pro demo. Usernames NOT exported. Read-only.
+WITH c AS (
   SELECT g.id, g.pgn, g.result, g.opening, g.eco, g.time_control, g.white_rating, g.black_rating, g.played_at,
     CASE WHEN lower(g.white_username) = lower(g.username) THEN 'w' ELSE 'b' END AS me_color,
     g.review_data::jsonb AS rd, jsonb_array_length(g.review_data::jsonb->'moves') AS plies,
-    (SELECT count(*) FROM jsonb_array_elements(g.review_data::jsonb->'moves') m WHERE m->>'coachStatus' IS DISTINCT FROM 'fallback' AND (jsonb_array_length(coalesce(m->'pros','[]')) + jsonb_array_length(coalesce(m->'cons','[]'))) > 0) AS coached,
-    (SELECT count(*) FROM jsonb_array_elements(g.review_data::jsonb->'moves') m WHERE m->>'classification' IN ('mistake','blunder','missed_win','brilliant','great')) AS moments
-  FROM games g WHERE g.user_id = (SELECT id FROM me) AND g.review_data IS NOT NULL
+    (SELECT count(*) FROM jsonb_array_elements(g.review_data::jsonb->'moves') m WHERE m->>'coachStatus' IS DISTINCT FROM 'fallback') AS coached,
+    (SELECT count(*) FROM jsonb_array_elements(g.review_data::jsonb->'moves') m WHERE m->>'classification' IN ('mistake','blunder','missed_win','brilliant','great')) AS moments,
+    jsonb_array_length(coalesce(g.review_data::jsonb->'gameSummary'->'keyMistakes','[]')) AS key_mistakes
+  FROM games g WHERE g.user_id = 'f2357440-bfc7-4df6-bde6-0fb4964d548d' AND g.review_data::jsonb->>'aiCoach' = 'true'
     AND jsonb_typeof(g.review_data::jsonb->'gameSummary') = 'object'
 )
 SELECT json_build_object(
-  'statuses', (SELECT json_agg(x) FROM (SELECT m->>'coachStatus' s, count(*) FROM games g, jsonb_array_elements(g.review_data::jsonb->'moves') m WHERE g.user_id = (SELECT id FROM me) AND g.played_at > now() - interval '60 days' GROUP BY 1) x),
-  'candidates', (SELECT json_agg(x) FROM (SELECT id, played_at, result, opening, time_control, plies, coached, moments, me_color FROM c WHERE plies BETWEEN 36 AND 100 ORDER BY coached::float / plies DESC, played_at DESC LIMIT 10) x),
-  'pick', (SELECT row_to_json(y) FROM (
-     SELECT pgn, result, opening, eco, time_control, white_rating, black_rating, me_color, rd FROM c
-     WHERE id = 46661 ORDER BY coached::float / plies DESC, moments DESC, played_at DESC LIMIT 1) y));
+  'candidates', (SELECT json_agg(x) FROM (SELECT id, played_at::date, result, opening, time_control, plies, coached, moments, key_mistakes, me_color FROM c
+     WHERE plies BETWEEN 40 AND 90 AND result = 'win' AND key_mistakes >= 2 ORDER BY coached::float/plies DESC, played_at DESC LIMIT 10) x),
+  'picks', (SELECT json_agg(y) FROM (SELECT id, pgn IS NOT NULL has_pgn, result, opening, eco, time_control, white_rating, black_rating, me_color, rd FROM c
+     WHERE plies BETWEEN 40 AND 90 AND result = 'win' AND key_mistakes >= 2 AND coached >= plies * 0.9 ORDER BY played_at DESC LIMIT 4) y));
