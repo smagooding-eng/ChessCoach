@@ -3315,7 +3315,7 @@ function LandingFunnelPanel() {
 type TrialStats = {
   path?: { saw: number; tapped: number; closedOnly: number; neither: number; tappedThenCheckout: number; checkoutPeople: number; checkoutFailed: number } | null;
   promo: { shown: number; start: number; dismiss: number; closeMedianSecs?: number | null; closedUnder4s?: number };
-  inReview?: { shown: number; start: number; checkout: number; sampleAsked?: number; sampleStart?: number };
+  inReview?: { shown: number; start: number; checkout: number };
   checkout: { total: number; promo: number; subscription: number; pricing: number; email: number; coach?: number };
   trials: { started: number; inTrial: number; cancelling: number; paid: number; paidCancelling: number; paymentFailed: number; ended: number };
   recent: { email: string | null; status: string; startedAt: string; trialEnd: string | null; outcome: string }[];
@@ -3473,8 +3473,6 @@ function TrialStatsPanel() {
                 <div className="grid grid-cols-3 gap-2">
                   <Stat label="Saw it" value={data.inReview.shown} />
                   <Stat label="Tapped Start" value={data.inReview.start} />
-                  {data.inReview.sampleAsked != null && <Stat label="Asked the free coach" value={data.inReview.sampleAsked} />}
-                  {data.inReview.sampleStart != null && <Stat label="Started from its answer" value={data.inReview.sampleStart} />}
                   <Stat label="Checkout opened" value={data.inReview.checkout} />
                 </div>
               </div>
