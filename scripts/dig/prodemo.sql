@@ -14,4 +14,4 @@ SELECT json_build_object(
   'candidates', (SELECT json_agg(x) FROM (SELECT id, played_at, result, opening, time_control, plies, coached, moments, me_color FROM c WHERE plies BETWEEN 36 AND 100 ORDER BY coached::float / plies DESC, played_at DESC LIMIT 10) x),
   'pick', (SELECT row_to_json(y) FROM (
      SELECT pgn, result, opening, eco, time_control, white_rating, black_rating, me_color, rd FROM c
-     WHERE plies BETWEEN 36 AND 100 AND result = 'win' ORDER BY coached::float / plies DESC, moments DESC, played_at DESC LIMIT 1) y));
+     WHERE id = 46661 ORDER BY coached::float / plies DESC, moments DESC, played_at DESC LIMIT 1) y));
