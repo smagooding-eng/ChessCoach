@@ -1207,6 +1207,7 @@ export function GameReplay() {
   if (showGuided) {
     return (<>{shareFab}
       <GuidedReview
+        gameId={game?.id}
         coachPending={coachPending}
         coachProgress={coachProgress}
         liveEvals={reviewMoves.length ? null : liveEvals}

@@ -117,6 +117,8 @@ function EvalBarH({ cp }: { cp: number | null }) {
 }
 
 export interface GuidedReviewProps {
+  /** The game's id (for the free daily coach explanation). */
+  gameId?: number;
   moves: PlyMove[];
   startFen: string;
   reviewMoves: GuidedReviewMove[];
@@ -156,40 +158,91 @@ export interface GuidedReviewProps {
   canRemix?: boolean;
 }
 
-/** Free reviews: the coach's card on a costly move, locked, with the trial one tap away. */
-const trialTrack = (event: 'card_shown' | 'card_start') => {
+/** Free reviews: on a costly move, the coach's card. Once a day the coach really explains
+ *  one move free (a taste of Pro), with the trial right under its answer; otherwise the
+ *  trial is one tap away. */
+const trialTrack = (event: 'card_shown' | 'card_start' | 'sample_ask' | 'sample_start') => {
   void apiFetch('/api/trial/track', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ event }) }).catch(() => {});
 };
 let teaserCounted = false; // once per visit is enough: the admin panel counts members
-function CoachTeaser({ label, onUpgrade }: { label: string; onUpgrade?: () => void }) {
+let sampleFree: Promise<boolean> | null = null; // is today's free explanation still there (asked once per visit)
+type Sample = { pros: string[]; cons: string[]; betterMove: string | null };
+function CoachTeaser({ label, onUpgrade, gameId, moveIndex }: { label: string; onUpgrade?: () => void; gameId?: number; moveIndex: number }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [free, setFree] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [sample, setSample] = useState<Sample | null>(null);
   useEffect(() => {
-    if (teaserCounted) return;
-    teaserCounted = true; trialTrack('card_shown');
-    // asking whether they can take the trial also gets the checkout ready, so the tap opens it at once
-    void apiFetch('/api/stripe/trial-offer', { credentials: 'include' }).catch(() => {});
-  }, []);
-  const go = async () => {
-    trialTrack('card_start');
+    if (!teaserCounted) {
+      teaserCounted = true; trialTrack('card_shown');
+      // asking whether they can take the trial also gets the checkout ready, so the tap opens it at once
+      void apiFetch('/api/stripe/trial-offer', { credentials: 'include' }).catch(() => {});
+    }
+    if (!gameId) return;
+    sampleFree ??= apiFetch('/api/coach-sample/status', { credentials: 'include' }).then((r) => (r.ok ? r.json() : null)).then((d) => !!d?.available).catch(() => false);
+    let off = false;
+    void sampleFree.then((v) => { if (!off) setFree(v); });
+    return () => { off = true; };
+  }, [gameId]);
+  const go = async (from: 'card' | 'sample') => {
+    trialTrack(from === 'sample' ? 'sample_start' : 'card_start');
     setBusy(true); setErr('');
     const e = await startTrial('coach');
     if (e) { setErr(e); setBusy(false); }
   };
+  const ask = async () => {
+    if (!gameId) return;
+    trialTrack('sample_ask');
+    setAsking(true); setErr('');
+    try {
+      const r = await apiFetch(`/api/games/${gameId}/coach-sample`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ moveIndex }) });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok && d.analysis) { setSample(d.analysis as Sample); sampleFree = Promise.resolve(false); }
+      else { setErr(d.error || 'The coach couldn\'t answer just now.'); if (r.status === 429) { setFree(false); sampleFree = Promise.resolve(false); } }
+    } catch { setErr('Connection error. Try again.'); }
+    setAsking(false);
+  };
+  const trialBtn = (from: 'card' | 'sample', text: string) => (
+    <button onClick={() => void go(from)} disabled={busy} className="flex-1 rounded-xl py-2 text-[13px] font-extrabold disabled:opacity-60" style={{ background: GREEN, color: '#06110A' }}>
+      {busy ? 'Opening…' : text}
+    </button>
+  );
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }}
       className="rounded-[14px] px-3 py-2.5" style={{ background: '#162022', border: '1px solid rgba(255,255,255,.07)' }}>
-      {/* Compact, so it fits under the board without scrolling */}
       <div className="flex items-center gap-2">
         <span className="shrink-0 rounded-md px-1.5 py-0.5 text-[10.5px] font-black uppercase tracking-wide" style={{ background: '#E8B447', color: '#1C1C1C' }}>Coach · Pro</span>
-        <p className="min-w-0 flex-1 text-[12.5px] font-bold leading-snug text-[#F5F7F6]">Why was this {label}? Your coach explains it.</p>
+        <p className="min-w-0 flex-1 text-[12.5px] font-bold leading-snug text-[#F5F7F6]">
+          {sample ? 'Your coach on this move' : free ? `Why was this ${label}? Ask your coach: one free answer a day.` : `Why was this ${label}? Pro's coach explains every move.`}
+        </p>
       </div>
-      <div className="mt-2 flex items-center gap-2">
-        <button onClick={() => void go()} disabled={busy} className="flex-1 rounded-xl py-2 text-[13px] font-extrabold disabled:opacity-60" style={{ background: GREEN, color: '#06110A' }}>
-          {busy ? 'Opening…' : 'Try Pro free for 3 days'}
-        </button>
-        {onUpgrade && <button onClick={onUpgrade} className="shrink-0 px-1 text-[12px] font-bold text-[#C9CFCD] underline">What's in Pro</button>}
-      </div>
+      {sample ? (
+        <>
+          <div className="mt-2 space-y-1 text-[12.5px] leading-snug text-[#DCE3E1]">
+            {[...sample.cons, ...sample.pros].slice(0, 3).map((t, i) => <p key={i}>{t}</p>)}
+            {sample.betterMove && <p className="font-bold text-[#9FD16A]">Better was {sample.betterMove}.</p>}
+          </div>
+          <p className="mt-2 text-[11.5px] font-bold text-[#C9CFCD]">That's Pro: your coach on every move of every game.</p>
+          <div className="mt-1.5 flex items-center gap-2">{trialBtn('sample', 'Get it on every move: 3 days free')}</div>
+        </>
+      ) : (
+        <div className="mt-2 flex items-center gap-2">
+          {free ? (
+            <>
+              <button onClick={() => void ask()} disabled={asking} className="flex-1 rounded-xl py-2 text-[13px] font-extrabold disabled:opacity-60" style={{ background: GREEN, color: '#06110A' }}>
+                {asking ? 'Your coach is looking…' : 'Ask the coach (free)'}
+              </button>
+              <button onClick={() => void go('card')} disabled={busy} className="shrink-0 px-1 text-[12px] font-bold text-[#C9CFCD] underline">Try Pro free</button>
+            </>
+          ) : (
+            <>
+              {trialBtn('card', 'Try Pro free for 3 days')}
+              {onUpgrade && <button onClick={onUpgrade} className="shrink-0 px-1 text-[12px] font-bold text-[#C9CFCD] underline">What's in Pro</button>}
+            </>
+          )}
+        </div>
+      )}
       {err && <p className="mt-1 text-[11.5px] font-bold text-[#FF7A80]">{err}</p>}
     </motion.div>
   );
@@ -333,7 +386,7 @@ function FirstReviewNext({ onDaily, onPlay, onHome, offerTrial, askedAbove }: { 
   );
 }
 
-export function GuidedReview({ moves, startFen, reviewMoves, ply, setPly, flipped, onFlip, whiteName, blackName, accuracy, result, onExit, onReport, onBack, endExtra, coachPending = false, coachProgress = null, liveEvals = null, status = 'ready', progress, errorText, onRetryReview, canFullAnalysis = true, onUpgrade, canRemix = false, firstReview = false, mySide = null }: GuidedReviewProps) {
+export function GuidedReview({ moves, startFen, reviewMoves, ply, setPly, flipped, onFlip, whiteName, blackName, accuracy, result, onExit, onReport, onBack, endExtra, coachPending = false, coachProgress = null, liveEvals = null, status = 'ready', progress, errorText, onRetryReview, canFullAnalysis = true, onUpgrade, canRemix = false, firstReview = false, mySide = null, gameId }: GuidedReviewProps) {
   // Remix (admin, for content): a new random board and piece set on every move.
   const [remixOn, setRemixOn] = useState(false);
   const remixLooks = useRef(new Map<number, BoardLook>());
@@ -816,7 +869,7 @@ export function GuidedReview({ moves, startFen, reviewMoves, ply, setPly, flippe
             coach would tell them (Pro reviews are untouched: this needs !canFullAnalysis). */}
         {!canFullAnalysis && !detail && bad && mode.kind === 'main' && ply > 0 && status === 'ready' && (
           <div className="px-3 pt-2">
-            <CoachTeaser key={animKey} label={({ inaccuracy: 'an inaccuracy', mistake: 'a mistake', blunder: 'a blunder', missed_win: 'a missed win' } as Record<string, string>)[rev!.classification] ?? 'a mistake'} onUpgrade={onUpgrade} />
+            <CoachTeaser key={animKey} label={({ inaccuracy: 'an inaccuracy', mistake: 'a mistake', blunder: 'a blunder', missed_win: 'a missed win' } as Record<string, string>)[rev!.classification] ?? 'a mistake'} onUpgrade={onUpgrade} gameId={gameId} moveIndex={rev!.moveIndex} />
           </div>
         )}
 

@@ -20,10 +20,9 @@ export const PROMO_OPEN_KEY = 'cs_promo_open_at';
 const SKIP = /^\/(setup|login|signup|subscription|pricing|review|admin|kids|embed)(\/|$)/;
 
 const FEATURES = [
-  'Your coach on every game you review',
+  'Your coach explains every move, in plain English',
   'Courses built from your own mistakes',
-  'Deep weakness analysis across your games',
-  'Coach scouting reports on any opponent',
+  'Scouting reports on any opponent before you play',
 ];
 
 type Price = { id: string; unit_amount: number; recurring?: { interval?: string } };
@@ -39,6 +38,8 @@ export function TrialPromo() {
   const [price, setPrice] = useState<Price | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  // their own numbers: costly moves in their recent reviewed games (counted, not estimated)
+  const [preview, setPreview] = useState<{ games: number; costly: number } | null>(null);
 
   // Only right after something worth having: the end of a game review, or a game played
   // here (live or against a practice bot). Never on its own, never mid-task.
@@ -68,6 +69,7 @@ export function TrialPromo() {
         if (!claimPopup('pro_offer', authUser as never, { allowNew: moment.kind === 'review' })) return;
         setDays(Number(d.days) || 3);
         try { localStorage.setItem(SEEN(authUser.id), String(Date.now())); localStorage.setItem(PROMO_OPEN_KEY, String(Date.now())); } catch { /* storage off */ }
+        void apiFetch('/api/me/coach-preview', { credentials: 'include' }).then((x) => (x.ok ? x.json() : null)).then((v) => { if (!gone && v) setPreview(v); }).catch(() => {});
         setOpen(true);
         track('shown');
         const p = await apiFetchLocal('/api/stripe/products').then((x) => (x.ok ? x.json() : null)).catch(() => null);
@@ -137,9 +139,15 @@ export function TrialPromo() {
           <p className="tp-in text-[11.5px] font-extrabold uppercase tracking-[.2em]" style={{ color: '#E8B447', animationDelay: '.1s' }}>
             {moment?.kind === 'review' ? 'Nice review · Free trial' : moment ? 'Good game · Free trial' : 'New · Free trial'}
           </p>
-          <h2 className="tp-in mt-1.5 text-[28px] font-extrabold leading-[1.1] tracking-tight" style={{ color: '#F5F7F6', animationDelay: '.16s' }}>
-            {days} days of Pro,<br />on us
-          </h2>
+          {preview && preview.costly >= 2 && preview.games >= 2 ? (
+            <h2 className="tp-in mt-1.5 text-[25px] font-extrabold leading-[1.12] tracking-tight" style={{ color: '#F5F7F6', animationDelay: '.16s' }}>
+              {preview.costly} moves cost you in your last {preview.games} games.<br /><span style={{ color: '#9FD16A' }}>Find out why, free for {days} days.</span>
+            </h2>
+          ) : (
+            <h2 className="tp-in mt-1.5 text-[28px] font-extrabold leading-[1.1] tracking-tight" style={{ color: '#F5F7F6', animationDelay: '.16s' }}>
+              {days} days of Pro,<br />on us
+            </h2>
+          )}
           <ul className="mt-4 grid gap-2 text-left">
             {FEATURES.map((f, i) => (
               <li key={f} className="tp-in flex items-center gap-2.5 rounded-[12px] px-3 py-2.5 text-[14px] font-semibold" style={{ background: '#121B1D', border: '1px solid rgba(255,255,255,.06)', color: '#E6EBE9', animationDelay: `${0.24 + i * 0.07}s` }}>
@@ -153,7 +161,7 @@ export function TrialPromo() {
           </button>
           {err && <p className="mt-2 text-[12.5px]" style={{ color: '#FF9DA2' }}>{err}</p>}
           <p className="tp-in mt-3 text-[12px] leading-snug" style={{ color: '#87918E', animationDelay: '.56s' }}>
-            Card required to start. You won’t be charged for {days} days, {after}. Cancelling during the trial ends Pro right away.
+            Free for {days} days, {after}. Card needed; cancel anytime in Settings (Pro ends when you cancel).
           </p>
           <button onClick={close} className="tp-in mt-2 text-[13.5px] font-bold" style={{ color: '#AEB6B3', animationDelay: '.6s' }}>Maybe later</button>
         </div>
