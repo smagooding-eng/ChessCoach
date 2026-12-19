@@ -52,14 +52,12 @@ export default function DailyThreePage() {
       .then((r) => (r.ok ? r.json() as Promise<Data> : Promise.reject(new Error('load'))));
     (async () => {
       try {
-        let d = await get(false);
-        // Not three from their games yet: make more from their reviewed games, then ask again.
-        if (d.needMore) {
-          if (!off) setMaking(true);
-          await apiFetch('/api/puzzles/generate-from-games', { method: 'POST', credentials: 'include' }).catch(() => null);
-          d = await get(true);
-        } else if (d.puzzles.length < 3) d = await get(true);
+        // Today's set straight away (topped up with rated puzzles at their level if their games
+        // haven't given three yet). Making puzzles from their games takes the engine a while,
+        // so it runs in the background for the coming days instead of holding the page.
+        const d = await get(true);
         if (!off) { setData(d); setMaking(false); }
+        if (d.needMore) void apiFetch('/api/puzzles/generate-from-games', { method: 'POST', credentials: 'include' }).catch(() => null);
       } catch { if (!off) { setError("Couldn't load today's puzzles."); setMaking(false); } }
     })();
     return () => { off = true; };
