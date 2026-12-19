@@ -1,10 +1,13 @@
--- Reviews where the AI coach ran (aiCoach = true), admin account (no names). Read-only.
+-- AI reviews run for the admin account (from the AI usage log) vs. AI reviews still saved. No names. Read-only.
 WITH me AS (SELECT id FROM users WHERE is_admin LIMIT 1),
-g AS (SELECT id, played_at, result, opening, time_control, review_data::jsonb rd FROM games WHERE user_id = (SELECT id FROM me) AND review_data IS NOT NULL)
+ev AS (SELECT created_at FROM ai_usage_events WHERE user_id = (SELECT id FROM me) AND feature = 'full_game_review'),
+runs AS (SELECT date_trunc('minute', created_at) m FROM ev GROUP BY 1)
 SELECT json_build_object(
-  'aiCoach_values', (SELECT json_agg(x) FROM (SELECT rd->'aiCoach' v, count(*) FROM g GROUP BY 1) x),
-  'ai_games', (SELECT json_agg(y) FROM (SELECT id, played_at::date d, result, opening, time_control, jsonb_array_length(rd->'moves') plies,
-      jsonb_typeof(rd->'gameSummary') summary,
-      (SELECT json_object_agg(s, n) FROM (SELECT coalesce(m->>'coachStatus','none') s, count(*) n FROM jsonb_array_elements(rd->'moves') m GROUP BY 1) z) statuses
-    FROM g WHERE rd->>'aiCoach' = 'true' ORDER BY played_at DESC LIMIT 12) y)
+  'review_ai_calls', (SELECT count(*) FROM ev),
+  'review_runs_by_month', (SELECT json_object_agg(mo, n) FROM (SELECT to_char(m, 'YYYY-MM') mo, count(*) n FROM runs GROUP BY 1 ORDER BY 1) x),
+  'first_last', (SELECT json_build_array(min(created_at), max(created_at)) FROM ev),
+  'other_features', (SELECT json_object_agg(feature, n) FROM (SELECT feature, count(*) n FROM ai_usage_events WHERE user_id = (SELECT id FROM me) GROUP BY 1) y),
+  'saved_ai_reviews', (SELECT count(*) FROM games WHERE user_id = (SELECT id FROM me) AND review_data::jsonb->>'aiCoach' = 'true'),
+  'reviewed_games_updated_recently', (SELECT count(*) FROM games WHERE user_id = (SELECT id FROM me) AND review_data IS NOT NULL AND review_data::jsonb->>'aiCoach' = 'false'),
+  'events_table_oldest', (SELECT min(created_at) FROM ai_usage_events)
 );
