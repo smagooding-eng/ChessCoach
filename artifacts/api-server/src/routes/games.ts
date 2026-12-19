@@ -1256,50 +1256,6 @@ router.post("/games/:id/analyze-move", requireAuth, requirePremium, async (req, 
   }
 });
 
-// A taste of Pro for free members: the coach explains ONE costly move of their own, once a
-// day (saved, so opening it again costs nothing). The locked coach card in a free review
-// offers it, with the trial right under the answer.
-let coachSampleReady: Promise<void> | null = null;
-function ensureCoachSamples(): Promise<void> {
-  coachSampleReady ??= db.execute(sql`CREATE TABLE IF NOT EXISTS coach_samples (user_id varchar NOT NULL, game_id integer NOT NULL, move_index integer NOT NULL,
-    result jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (user_id, game_id, move_index))`).then(() => undefined).catch((e) => { coachSampleReady = null; throw e; });
-  return coachSampleReady;
-}
-router.get("/coach-sample/status", requireAuth, async (req, res): Promise<void> => {
-  try {
-    await ensureCoachSamples();
-    const r = await db.execute(sql`SELECT count(*)::int AS n FROM coach_samples WHERE user_id = ${req.user!.id} AND created_at > now() - interval '20 hours'`);
-    const n = Number((r as unknown as { rows: { n: number }[] }).rows[0]?.n ?? 0);
-    res.json({ available: n === 0 });
-  } catch { res.json({ available: false }); }
-});
-router.post("/games/:id/coach-sample", requireAuth, async (req, res): Promise<void> => {
-  const params = GetGameReplayParams.safeParse(req.params);
-  const moveIndex = Number((req.body as { moveIndex?: unknown })?.moveIndex);
-  if (!params.success || !Number.isInteger(moveIndex) || moveIndex < 0) { res.status(400).json({ error: "Bad request" }); return; }
-  const uid = req.user!.id;
-  try {
-    await ensureCoachSamples();
-    const saved = await db.execute(sql`SELECT result FROM coach_samples WHERE user_id = ${uid} AND game_id = ${params.data.id} AND move_index = ${moveIndex}`);
-    const prev = (saved as unknown as { rows: { result: unknown }[] }).rows[0]?.result;
-    if (prev) { res.json({ analysis: prev, saved: true }); return; }
-    const recent = await db.execute(sql`SELECT count(*)::int AS n FROM coach_samples WHERE user_id = ${uid} AND created_at > now() - interval '20 hours'`);
-    if (Number((recent as unknown as { rows: { n: number }[] }).rows[0]?.n ?? 0) > 0) { res.status(429).json({ error: "Today's free coach explanation is used. Pro explains every move." }); return; }
-    const [game] = await db.select().from(gamesTable).where(and(eq(gamesTable.id, params.data.id), eq(gamesTable.userId, uid)));
-    if (!game) { res.status(404).json({ error: "Game not found" }); return; }
-    const moves = parsePgnMoves(game.pgn);
-    if (moveIndex >= moves.length) { res.status(400).json({ error: "Move out of range" }); return; }
-    const analysis = await analyzeSingleMove({ moves, moveIndex, opening: game.opening, eco: game.eco, result: outcomeLine(game),
-      whiteUsername: game.whiteUsername, blackUsername: game.blackUsername, userId: uid });
-    if (!analysis.cons.length && !analysis.pros.length) { res.status(503).json({ error: "The coach is busy right now. Try again in a minute." }); return; }
-    await db.execute(sql`INSERT INTO coach_samples (user_id, game_id, move_index, result) VALUES (${uid}, ${params.data.id}, ${moveIndex}, ${JSON.stringify(analysis)}::jsonb) ON CONFLICT DO NOTHING`);
-    res.json({ analysis });
-  } catch (err) {
-    req.log.error({ err }, "coach sample failed");
-    res.status(500).json({ error: "The coach couldn't answer just now. Try again." });
-  }
-});
-
 // What the coach could explain in a member's recent reviewed games (for the Pro offer):
 // counted from their own reviews, nothing estimated.
 router.get("/me/coach-preview", requireAuth, async (req, res): Promise<void> => {
