@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       game: { description: 'Game id', required: true }
-      at: { description: 'Board FEN (first field) of the moment to open at', required: false, default: '' }
+      move: { description: 'Move to open in the full analysis (SAN, e.g. Qf3)', required: false, default: 'Qf3' }
       site: { description: 'Site', required: false, default: 'https://chessscout.net' }
 
 permissions:
@@ -47,7 +47,7 @@ jobs:
         env:
           SITE: ${{ inputs.site }}
           GAME: ${{ inputs.game }}
-          AT: ${{ inputs.at }}
+          MOVE: ${{ inputs.move }}
         run: cp scripts/pro-shots.mjs /tmp/pw/ && cd /tmp/pw && OUT=/tmp/shots node pro-shots.mjs
       - name: Sign out
         if: always()
