@@ -21,7 +21,7 @@ function ensureTable(): Promise<void> {
   })().catch((e) => { ready = null; throw e; }));
 }
 
-const SOURCES = new Set(['promo', 'subscription', 'pricing', 'email', 'coach']);
+const SOURCES = new Set(['promo', 'subscription', 'pricing', 'email', 'coach', 'preview']);
 export const trialSource = (s: unknown): string => (typeof s === 'string' && SOURCES.has(s) ? s : 'subscription');
 
 /** One step of the trial funnel for a member (never throws). */
@@ -35,12 +35,12 @@ export async function logTrialEvent(userId: string, event: string, source?: stri
 // From the promo itself
 // card_shown / card_start: the offer inside reviews (the locked coach card on a mistake,
 // and the first review's 'What's next'), kept apart from the popup's numbers.
-const PROMO_EVENTS = new Set(['shown', 'start', 'dismiss', 'checkout_failed', 'card_shown', 'card_start']);
+const PROMO_EVENTS = new Set(['shown', 'start', 'dismiss', 'checkout_failed', 'card_shown', 'card_start', 'preview_shown', 'preview_start', 'preview_close']);
 router.post('/trial/track', async (req: Request, res: Response) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: 'Not authenticated' }); return; }
   const event = String(req.body?.event ?? '');
   if (!PROMO_EVENTS.has(event)) { res.status(400).json({ error: 'Unknown event' }); return; }
-  await logTrialEvent(req.user.id, event, event.startsWith('card_') ? 'coach' : 'promo');
+  await logTrialEvent(req.user.id, event, event.startsWith('card_') ? 'coach' : event.startsWith('preview_') ? 'preview' : 'promo');
   res.json({ ok: true });
 });
 
@@ -135,6 +135,7 @@ router.get('/admin/trial-stats', requireAdmin, async (req: Request, res: Respons
       promo: { shown: count('shown'), start: count('start'), dismiss: count('dismiss'),
         closeMedianSecs: close?.median != null ? Math.round(close.median * 10) / 10 : null, closedUnder4s: close?.quick ?? 0 },
       inReview: { shown: count('card_shown'), start: count('card_start'), checkout: count('checkout', 'coach') },
+      afterReview: { shown: count('preview_shown'), start: count('preview_start'), closed: count('preview_close'), checkout: count('checkout', 'preview') },
       checkout: { total: count('checkout'), promo: count('checkout', 'promo'), subscription: count('checkout', 'subscription'), pricing: count('checkout', 'pricing'), email: count('checkout', 'email'), coach: count('checkout', 'coach') },
       trials: { started, inTrial: by('in_trial'), cancelling: by('cancelling'), paid: by('paid') + by('paid_cancelling'), paidCancelling: by('paid_cancelling'), paymentFailed: by('payment_failed'), ended: by('ended') },
       recent: trials.sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 25),
