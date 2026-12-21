@@ -1,0 +1,65 @@
+name: Pro review screenshots
+
+# Real screenshots of one full Pro review (usernames replaced by You / Opponent), for the
+# Pro offer. Encrypted to the claude-shots branch like the other screenshot runs.
+on:
+  workflow_dispatch:
+    inputs:
+      game: { description: 'Game id', required: true }
+      at: { description: 'Board FEN (first field) of the moment to open at', required: false, default: '' }
+      site: { description: 'Site', required: false, default: 'https://chessscout.net' }
+
+permissions:
+  contents: write
+
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Install Playwright
+        run: |
+          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1.47.2 >/dev/null
+          npx playwright install --with-deps chromium
+      - name: Sign in as the game's owner, for this run only
+        env:
+          OCI_CONFIG: ${{ secrets.OCI_CONFIG }}
+          OCI_API_KEY: ${{ secrets.OCI_API_KEY }}
+          KEY: ${{ secrets.ORACLE_ADMIN_KEY }}
+          GAME: ${{ inputs.game }}
+        run: |
+          case "$GAME" in *[!0-9]*|'') echo "Bad game id"; exit 1;; esac
+          pip install -q oci cryptography >/dev/null
+          A=$(SERVER_NAME=ChessScout-ARM python3 ops/oracle/create_server.py ip); [ -n "$A" ] || exit 1; echo "::add-mask::$A"
+          mkdir -p ~/.ssh && printf '%s' "$KEY" | python3 ops/oracle/pemfix.py > ~/.ssh/k && chmod 600 ~/.ssh/k
+          R="ssh -i $HOME/.ssh/k -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 ubuntu@$A"
+          PSQL='source /opt/chessscout/db.secret; psql "postgresql://chessscout:$DB_PASSWORD@127.0.0.1:5432/chessscout" -qtA -v ON_ERROR_STOP=1'
+          N=$(echo "SELECT CASE WHEN lower(white_username) = lower(username) THEN white_username || '|' || black_username ELSE black_username || '|' || white_username END FROM games WHERE id = $GAME;" | $R "$PSQL")
+          ME=${N%%|*}; OPP=${N#*|}; echo "::add-mask::$ME"; echo "::add-mask::$OPP"
+          T=$(openssl rand -hex 32); echo "::add-mask::$T"
+          $R "$PSQL" <<SQL >/dev/null
+          INSERT INTO sessions (sid, sess, expire) SELECT '$T', json_build_object('user', (to_jsonb(json_build_object('id', u.id, 'firstName', u.first_name, 'lastName', u.last_name, 'profileImageUrl', u.profile_image_url, 'chesscomUsername', u.chesscom_username, 'lichessUsername', u.lichess_username, 'scoutUsername', u.scout_username, 'isAdmin', u.is_admin, 'inviteCode', u.invite_code, 'emailVerified', true)) || jsonb_build_object('email', u.email))), now() + interval '1 hour' FROM users u WHERE u.id = (SELECT user_id FROM games WHERE id = $GAME);
+          SQL
+          { echo "TOKEN=$T"; echo "ME_NAME=$ME"; echo "OPP_NAME=$OPP"; echo "SHOT_REMOTE=$R"; } >> "$GITHUB_ENV"
+      - name: Take screenshots
+        env:
+          SITE: ${{ inputs.site }}
+          GAME: ${{ inputs.game }}
+          AT: ${{ inputs.at }}
+        run: cp scripts/pro-shots.mjs /tmp/pw/ && cd /tmp/pw && OUT=/tmp/shots node pro-shots.mjs
+      - name: Sign out
+        if: always()
+        run: |
+          [ -n "$SHOT_REMOTE" ] && [ -n "$TOKEN" ] && echo "DELETE FROM sessions WHERE sid = '$TOKEN';" | $SHOT_REMOTE 'source /opt/chessscout/db.secret; psql "postgresql://chessscout:$DB_PASSWORD@127.0.0.1:5432/chessscout" -qtA' >/dev/null && echo "Signed out." || true
+          rm -f ~/.ssh/k
+      - name: Encrypt and push
+        run: |
+          cd /tmp && tar czf shots.tgz shots
+          openssl rand -hex 32 > k.txt
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in shots.tgz -out shots.tgz.enc -pass file:k.txt
+          openssl pkeyutl -encrypt -pubin -inkey "$GITHUB_WORKSPACE/scripts/claude-shots.pub.pem" -in k.txt -out k.enc
+          rm k.txt; mkdir out && cp shots.tgz.enc k.enc out/
+          cd out && git init -q && git checkout -q -b claude-shots && git add . && git -c user.name=shots -c user.email=shots@users.noreply.github.com commit -qm shots
+          git push -f -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" claude-shots
