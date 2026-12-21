@@ -37,6 +37,18 @@ await ctx.addInitScript(([t, pairs]) => {
 const page = await ctx.newPage();
 const shot = async (name) => {
   await page.waitForTimeout(800);
+  // avatar letters: a leaf element holding just a username's first letter, in a roughly square box
+  await page.evaluate((pairs) => {
+    for (const el of document.querySelectorAll('body *')) {
+      if (el.children.length) continue;
+      const t = (el.textContent || '').trim();
+      if (t.length !== 1) continue;
+      const r = el.getBoundingClientRect(); const box = el.parentElement?.getBoundingClientRect();
+      const b = box && box.width >= 24 && Math.abs(box.width - box.height) < 8 ? box : (r.width >= 24 && Math.abs(r.width - r.height) < 8 ? r : null);
+      if (!b) continue;
+      for (const [from, to] of pairs) if (from && t.toUpperCase() === from[0].toUpperCase()) { el.textContent = to[0]; break; }
+    }
+  }, names);
   const leak = await page.evaluate((ns) => ns.some((n) => n && document.body.innerText.toLowerCase().includes(n.toLowerCase())), names.map(([n]) => n));
   if (leak) { log.push(`${name}: a username was still visible, shot skipped`); return; }
   await page.screenshot({ path: `${OUT}/pro/${name}.png` });
