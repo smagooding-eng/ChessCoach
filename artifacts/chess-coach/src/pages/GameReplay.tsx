@@ -1,3 +1,4 @@
+import { reviewClosed } from '@/components/ProPreview';
 import { recordActivity } from '@/lib/activity';
 import { analyse, engineSupported } from '@/lib/deviceEngine';
 import { RedesignHeader } from '@/components/RedesignHeader';
@@ -643,6 +644,12 @@ const SandboxBoard = React.memo(function SandboxBoard({ playerRating }: { player
 export function GameReplay() {
   const { id } = useParams();
   const { username, authUser, isPremium, isSubscriptionLoaded } = useUser();
+  // Leaving a review (finished or closed early) after a few seconds on it: members without
+  // Pro see what a full Pro review looks like (components/ProPreview, at most once a day).
+  useEffect(() => {
+    const opened = Date.now();
+    return () => { if (Date.now() - opened > 5000) reviewClosed(); };
+  }, []);
   const [, navigate] = useLocation();
   const { data: game, isLoading, error } = useGameViewer(parseInt(id || '0'));
   useEffect(() => { if (game && authUser) recordActivity('review'); }, [game, authUser]);

@@ -3316,6 +3316,7 @@ type TrialStats = {
   path?: { saw: number; tapped: number; closedOnly: number; neither: number; tappedThenCheckout: number; checkoutPeople: number; checkoutFailed: number } | null;
   promo: { shown: number; start: number; dismiss: number; closeMedianSecs?: number | null; closedUnder4s?: number };
   inReview?: { shown: number; start: number; checkout: number };
+  afterReview?: { shown: number; start: number; closed: number; checkout: number };
   checkout: { total: number; promo: number; subscription: number; pricing: number; email: number; coach?: number };
   trials: { started: number; inTrial: number; cancelling: number; paid: number; paidCancelling: number; paymentFailed: number; ended: number };
   recent: { email: string | null; status: string; startedAt: string; trialEnd: string | null; outcome: string }[];
@@ -3474,6 +3475,18 @@ function TrialStatsPanel() {
                   <Stat label="Saw it" value={data.inReview.shown} />
                   <Stat label="Tapped Start" value={data.inReview.start} />
                   <Stat label="Checkout opened" value={data.inReview.checkout} />
+                </div>
+              </div>
+            )}
+            {data.afterReview && (
+              <div>
+                <p className="mb-1 text-xs font-bold uppercase tracking-wider text-muted-foreground">"What you get with Pro" after a review</p>
+                <p className="mb-2 text-[11.5px] text-muted-foreground">Real Pro screens shown when a member without Pro leaves a review (once a day). Members, counted once.</p>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <Stat label="Saw it" value={data.afterReview.shown} />
+                  <Stat label="Tapped Try Pro" value={data.afterReview.start} />
+                  <Stat label="Closed it" value={data.afterReview.closed} />
+                  <Stat label="Checkout opened" value={data.afterReview.checkout} />
                 </div>
               </div>
             )}

@@ -1,3 +1,4 @@
+import { ProPreviewHost } from '@/components/ProPreview';
 import { BadgeWatcher } from '@/components/badges/BadgeWatcher';
 import { WhatsNew } from '@/components/WhatsNew';
 import { AfterSignInRedirect } from '@/lib/afterSignIn';
@@ -848,6 +849,7 @@ function App() {
                     <PathStepToast />
                     <BadgeWatcher />
                     <WhatsNew />
+                    <ProPreviewHost />
                     <BoardLookReporter />
                     <EntryIntentRecorder />
                     <ReviewAlertsPrompt />

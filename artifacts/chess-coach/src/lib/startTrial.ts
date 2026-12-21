@@ -2,7 +2,7 @@
 // source is logged so the admin trial panel can show where trials start.
 import { apiFetch } from '@/lib/api';
 
-export async function startTrial(source: 'promo' | 'coach' | 'subscription'): Promise<string | null> {
+export async function startTrial(source: 'promo' | 'coach' | 'subscription' | 'preview'): Promise<string | null> {
   // One request: the server picks the monthly price (and has it ready while the offer shows).
   try {
     const r = await apiFetch('/api/stripe/checkout-trial', {
