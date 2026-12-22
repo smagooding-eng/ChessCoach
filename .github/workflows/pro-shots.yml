@@ -8,6 +8,8 @@ on:
       game: { description: 'Game id', required: true }
       move: { description: 'Move to open in the full analysis (SAN, e.g. Qf3)', required: false, default: 'Qf3' }
       site: { description: 'Site', required: false, default: 'https://chessscout.net' }
+      reel: { description: 'Frames for a reel instead (scripts/pro-reel.mjs)', type: boolean, required: false, default: false }
+      keys: { description: 'Reel: ply numbers to stop on, comma-separated', required: false, default: '' }
 
 permissions:
   contents: write
@@ -48,7 +50,11 @@ jobs:
           SITE: ${{ inputs.site }}
           GAME: ${{ inputs.game }}
           MOVE: ${{ inputs.move }}
-        run: cp scripts/pro-shots.mjs /tmp/pw/ && cd /tmp/pw && OUT=/tmp/shots node pro-shots.mjs
+          KEYS: ${{ inputs.keys }}
+          REEL: ${{ inputs.reel }}
+        run: |
+          S=pro-shots.mjs; [ "$REEL" = "true" ] && S=pro-reel.mjs
+          cp scripts/$S /tmp/pw/ && cd /tmp/pw && OUT=/tmp/shots node $S
       - name: Sign out
         if: always()
         run: |
