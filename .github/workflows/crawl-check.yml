@@ -10,9 +10,12 @@ jobs:
           echo "== robots.txt as served"; curl -s https://chessscout.net/robots.txt | head -60
           echo; echo "== llms.txt"; curl -s -o /dev/null -w "%{http_code} %{size_download} bytes\n" https://chessscout.net/llms.txt
           echo "== sitemap"; curl -s https://chessscout.net/sitemap.xml | grep -c "<loc>"; curl -s https://chessscout.net/learn-chess-step-by-step | grep -o "application/ld+json[^<]*" | head -c 200; echo | sed 's/^/urls in sitemap.xml: /'
+          echo "== video page (Googlebot)"; curl -s -A "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)" https://chessscout.net/where-to-get-chess-games-reviewed > /tmp/v
+          grep -o "<title>[^<]*" /tmp/v | head -1; echo "embed: $(grep -c 'embed/Knvca7QGyPo' /tmp/v) · VideoObject: $(grep -c VideoObject /tmp/v) · FAQPage: $(grep -c FAQPage /tmp/v)"
+          echo "sitemap video entries: $(curl -s https://chessscout.net/sitemap.xml | grep -c '<video:video>')"
           for ua in "Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)" "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot" "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; ChatGPT-User/1.0; +https://openai.com/bot" "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.2; +https://openai.com/gptbot" "Mozilla/5.0 (compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)" "Mozilla/5.0 (compatible; Claude-SearchBot/1.0; +https://www.anthropic.com)"; do
             n=$(echo "$ua" | grep -oE "bingbot|OAI-SearchBot|ChatGPT-User|GPTBot|PerplexityBot|Claude-SearchBot")
-            for p in /best-free-chess-game-review /review-chess-com-games-free /analyze-lichess-games /learn-chess-step-by-step /chess-improvement-plan /vs/chessable /vs/lichess-insights; do
+            for p in /where-to-get-chess-games-reviewed /best-free-chess-game-review /review-chess-com-games-free /analyze-lichess-games /learn-chess-step-by-step /chess-improvement-plan /vs/chessable /vs/lichess-insights; do
               r=$(curl -s -o /tmp/b -w "%{http_code} %{size_download}" -A "$ua" "https://chessscout.net$p")
               t=$(grep -o "<title>[^<]*" /tmp/b | head -1 | cut -c8-70)
               echo "$n $p -> $r bytes · ${t:-no title}"
