@@ -74,8 +74,11 @@ router.get("/sitemap.xml", async (_req: Request, res: Response) => {
       const alt = ls.length > 1
         ? [...ls.map((l) => `\n    <xhtml:link rel="alternate" hreflang="${l}" href="${SITE}${localizedPath(p, l)}" />`), `\n    <xhtml:link rel="alternate" hreflang="x-default" href="${SITE}${p.path}" />`].join("")
         : "";
+      const v = p.video;
+      const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const vid = v ? `\n    <video:video>\n      <video:thumbnail_loc>https://i.ytimg.com/vi/${v.youtubeId}/hqdefault.jpg</video:thumbnail_loc>\n      <video:title>${esc(v.title)}</video:title>\n      <video:description>${esc(v.description)}</video:description>\n      <video:player_loc>https://www.youtube.com/embed/${v.youtubeId}</video:player_loc>\n      <video:publication_date>${v.uploadDate}</video:publication_date>\n    </video:video>` : "";
       for (const l of ls) {
-        seoXml.push(`  <url>\n    <loc>${SITE}${localizedPath(p, l)}</loc>${alt}\n    <changefreq>weekly</changefreq>\n    <priority>${p.path === "/" ? "1.0" : "0.8"}</priority>\n  </url>`);
+        seoXml.push(`  <url>\n    <loc>${SITE}${localizedPath(p, l)}</loc>${alt}${vid}\n    <changefreq>weekly</changefreq>\n    <priority>${p.path === "/" ? "1.0" : "0.8"}</priority>\n  </url>`);
       }
     }
   } catch (err) { logger.warn({ err }, "[sitemap] Failed to load SEO pages"); }
@@ -94,7 +97,7 @@ router.get("/sitemap.xml", async (_req: Request, res: Response) => {
     ];
   } catch (err) { logger.warn({ err }, "[sitemap] Failed to load openings/traps"); }
 
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${[...seoXml, ...staticXml, ...chessXml, ...articleXml, ...playerXml].join("\n")}\n</urlset>\n`;
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">\n${[...seoXml, ...staticXml, ...chessXml, ...articleXml, ...playerXml].join("\n")}\n</urlset>\n`;
 
   res.set("Content-Type", "application/xml");
   res.send(xml);

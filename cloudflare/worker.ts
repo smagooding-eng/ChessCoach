@@ -32,7 +32,7 @@ const RENDER = 'https://api.chessscout.net';
 const BOT = /.*(bot|Bot|BOT|crawler|spider|facebookexternalhit|Facebot|WhatsApp|Slack|Discord|Telegram|Twitter|LinkedIn|Pinterest|Embedly|Iframely|Quora|Skype|redditbot|Applebot|vkShare|Google-PageRenderer|Snapchat|Viber|Line\/|KakaoTalk|Mastodon|preview|Preview).*/;
 const LANGS = 'es|pt|fr|de|it|nl|pl|ru|uk|tr|ro|cs|hu|el|sv|ar|fa|hi|bn|id|vi|th|tl|zh-cn|zh-tw|ja|ko';
 // Every page in SEO_PAGES (artifacts/api-server/src/lib/seoPages.ts) except home and pricing.
-const SEO_KEYS = 'play-chess-online|chess-for-kids|learn-chess|chess-puzzles|chess-tournaments|chess-game-analysis|scout-chess-opponent|review-chess-com-games-free|analyze-lichess-games|best-free-chess-game-review|how-to-stop-blundering|find-chess-weaknesses|chess-com-review-extension|chess-puzzles-from-your-games|learn-chess-step-by-step|chess-improvement-plan';
+const SEO_KEYS = 'play-chess-online|chess-for-kids|learn-chess|chess-puzzles|chess-tournaments|chess-game-analysis|scout-chess-opponent|review-chess-com-games-free|analyze-lichess-games|best-free-chess-game-review|how-to-stop-blundering|find-chess-weaknesses|chess-com-review-extension|chess-puzzles-from-your-games|learn-chess-step-by-step|chess-improvement-plan|where-to-get-chess-games-reviewed';
 
 // ── Redirects (vercel.json "redirects", all temporary) ──────────────────────
 function redirectFor(path: string): string | null {

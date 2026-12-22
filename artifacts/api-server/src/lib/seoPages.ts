@@ -51,7 +51,20 @@ export interface SeoPage {
   /** A comparison table shown after the intro (English-only pages). */
   table?: { head: string[]; rows: string[][] };
   image?: string;          // og image file in /public
+  /** A YouTube video shown near the top of the page, with VideoObject markup for search. */
+  video?: SeoVideo;
 }
+export interface SeoVideo { youtubeId: string; title: string; description: string; uploadDate: string; duration: string; vertical?: boolean }
+
+/** The side-by-side review video (same game on Chess.com and ChessScout.net), on YouTube. */
+const REVIEW_COMPARE_VIDEO: SeoVideo = {
+  youtubeId: "Knvca7QGyPo",
+  title: "Same chess game, two reviews: Chess.com vs ChessScout.net",
+  description: "One real game reviewed on Chess.com and on ChessScout.net side by side: the summary, move-by-move grades, the moments that decided the game, and the full Pro Report.",
+  uploadDate: "2026-12-22",
+  duration: "PT1M2S",
+  vertical: true,
+};
 
 const SIGNUP = "/setup?signup=1";
 
@@ -267,7 +280,7 @@ export const SEO_PAGES: SeoPage[] = [
     related: ["chess-game-analysis", "find-chess-weaknesses", "play-chess-online", "best-free-chess-game-review"],
   },
   {
-    key: "best-free-chess-game-review", path: "/best-free-chess-game-review", translate: true, image: "og-default.jpg",
+    key: "best-free-chess-game-review", path: "/best-free-chess-game-review", translate: true, image: "og-default.jpg", video: REVIEW_COMPARE_VIDEO,
     title: "The Best Free Chess Game Review Tools, Compared | ChessScout.net",
     description: "Chess.com, Lichess, Aimchess and ChessScout.net: what each one reviews for free, what costs money, and which to use for what. An honest comparison.",
     h1: "The best free chess game review tools",
@@ -286,6 +299,29 @@ export const SEO_PAGES: SeoPage[] = [
     ],
     cta: { label: "Review my games free", href: SIGNUP },
     related: ["review-chess-com-games-free", "analyze-lichess-games", "chess-game-analysis", "find-chess-weaknesses"],
+  },
+  {
+    key: "where-to-get-chess-games-reviewed", path: "/where-to-get-chess-games-reviewed", translate: true, image: "og-default.jpg", video: REVIEW_COMPARE_VIDEO,
+    title: "Where to Get Your Chess Games Reviewed (Video) | ChessScout.net",
+    description: "Watch one game reviewed on Chess.com and ChessScout.net side by side, and see why reviewing your own games is the fastest way to get better at chess.",
+    h1: "Where to get your chess games reviewed, and how it makes you better",
+    intro: "The fastest way to get better at chess is to look back at your own games: find the moves that cost you, understand why, and stop repeating them. In the video, the same game is reviewed on Chess.com and on ChessScout.net side by side, so you can see what each review shows you.",
+    sections: [
+      { h: "Watch: the same game, reviewed on both", p: "A real 10-minute game, won with White. Both reviews flag the same turning points: a queen move that wasted time, a rook left hanging, a queen given away, and a check that threw away a winning position. ChessScout.net also names the move that was missed (f3+, which wins the queen), says what each mistake cost, and ends with a full report: where the game was decided, the mistakes you repeat, and every turning point." },
+      { h: "Why reviewing your games is the fastest way to improve", p: "Puzzles and openings help, but your own games show what actually loses you points. Most players lose the same way again and again: a piece left undefended, a check not looked at, a winning move missed. A review makes those moments visible so you can fix them.", links: [{ label: "How to stop blundering", href: "@how-to-stop-blundering" }] },
+      { h: "What a good game review shows you", p: "Every move graded, the better move where you went wrong, why it was better, and what your mistake cost. The best reviews also connect your games together, so you see the habits behind your mistakes rather than one game at a time.", links: [{ label: "Find your chess weaknesses", href: "@find-chess-weaknesses" }] },
+      { h: "Where you can get your chess games reviewed", p: "Chess.com's Game Review is polished, with one full review a day on its free plan. Lichess gives free computer analysis of your Lichess games. ChessScout.net connects to both: link your Chess.com or Lichess username and every game is reviewed with Stockfish for free, and Pro ($5 a month) adds a coach that explains every move in plain English plus the full Pro Report.", links: [{ label: "The best free review tools, compared", href: "@best-free-chess-game-review" }] },
+      { h: "How to get your games reviewed on ChessScout.net", p: "Sign up free, enter your Chess.com or Lichess username, and your recent games import and get reviewed automatically. New games are picked up as you play them. Open any game and tap Start review to step through it move by move.", links: [{ label: "Review Chess.com games free", href: "@review-chess-com-games-free" }, { label: "Analyze Lichess games", href: "@analyze-lichess-games" }] },
+      { h: "Turn your reviews into a plan to get better", p: "After a few reviews, the patterns show: the openings that go wrong, the tactics you miss, the phase of the game where you lose points. Practice those with puzzles taken from your own positions, and review again after every session.", links: [{ label: "Your chess improvement plan", href: "@chess-improvement-plan" }, { label: "Puzzles from your own games", href: "@chess-puzzles-from-your-games" }] },
+    ],
+    faq: [
+      { q: "Where can I get my chess games reviewed for free?", a: "Lichess analyzes Lichess games for free, Chess.com gives one full Game Review a day on its free plan, and ChessScout.net reviews every Chess.com and Lichess game you link with Stockfish for free." },
+      { q: "What is the best way to get better at chess?", a: "Play regularly, review every game you lose or that felt close, and practice the mistakes you keep making. Reviewing your own games shows you exactly what to work on." },
+      { q: "Do I have to stop playing on Chess.com or Lichess?", a: "No. ChessScout.net imports your games from Chess.com and Lichess, so you keep playing where you play now and get every game reviewed." },
+      { q: "What does ChessScout.net Pro add?", a: "A coach that explains every move in plain English, and the full Pro Report for each game: where it was decided, your mistake patterns and every turning point. Pro is $5 a month, with a 3-day free trial." },
+    ],
+    cta: { label: "Review my games free", href: SIGNUP },
+    related: ["best-free-chess-game-review", "review-chess-com-games-free", "how-to-stop-blundering", "chess-improvement-plan"],
   },
   {
     key: "how-to-stop-blundering", path: "/how-to-stop-blundering", translate: true, image: "og-puzzle-v2.jpg",
@@ -585,7 +621,7 @@ export async function availableLangs(): Promise<Record<string, string[]>> {
 }
 
 export interface ResolvedSeoPage extends Translatable {
-  key: string; lang: string; path: string; image?: string; table?: { head: string[]; rows: string[][] };
+  key: string; lang: string; path: string; image?: string; table?: { head: string[]; rows: string[][] }; video?: SeoVideo;
   alternates: { lang: string; path: string }[];
   related: { label: string; href: string }[];
   fallback: boolean;
@@ -628,7 +664,7 @@ export async function getSeoPage(key: string, lang: string): Promise<ResolvedSeo
     key, lang: useLang, path: localizedPath(page, useLang), image: page.image,
     title: text.title, description: text.description, h1: text.h1, intro: text.intro,
     sections: text.sections.map((s) => ({ ...s, links: s.links?.map(fix) })),
-    table: page.table,
+    table: page.table, video: page.video,
     faq: text.faq, cta: fix(text.cta),
     alternates: langs.map((l) => ({ lang: l, path: localizedPath(page, l) })),
     related: relatedTitles.filter(Boolean) as { label: string; href: string }[],

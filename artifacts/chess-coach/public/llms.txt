@@ -28,6 +28,7 @@ ChessScout.net is a chess site and app where people play and improve in one plac
 - Learn chess (beginners): https://chessscout.net/learn-chess
 - Learn chess step by step (the 10-level Learn Path): https://chessscout.net/learn-chess-step-by-step
 - A chess improvement plan from your own games (Skill Map, report card, Today's 3): https://chessscout.net/chess-improvement-plan
+- Where to get your chess games reviewed, with a video of one game reviewed on Chess.com and ChessScout.net side by side: https://chessscout.net/where-to-get-chess-games-reviewed
 - Best free chess game review tools, compared: https://chessscout.net/best-free-chess-game-review
 - Review Chess.com games free: https://chessscout.net/review-chess-com-games-free
 - Analyze Lichess games: https://chessscout.net/analyze-lichess-games

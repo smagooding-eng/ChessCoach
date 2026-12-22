@@ -24,6 +24,7 @@ interface SeoPage {
   key: string; lang: string; path: string; title: string; description: string; h1: string; intro: string;
   sections: { h: string; p: string; links?: SeoLink[] }[]; faq: { q: string; a: string }[]; cta: SeoLink;
   alternates: { lang: string; path: string }[]; related: SeoLink[];
+  video?: { youtubeId: string; title: string; vertical?: boolean };
 }
 
 // Where each page's button goes once someone is signed in.
@@ -32,7 +33,7 @@ const IN_APP: Record<string, string> = {
   'chess-tournaments': '/tournaments', 'chess-game-analysis': '/games', 'scout-chess-opponent': '/opponents', pricing: '/subscription',
   'review-chess-com-games-free': '/games', 'analyze-lichess-games': '/games', 'best-free-chess-game-review': '/games', 'how-to-stop-blundering': '/daily-three',
   'find-chess-weaknesses': '/analysis', 'chess-com-review-extension': '/games', 'chess-puzzles-from-your-games': '/daily-three',
-  'learn-chess-step-by-step': '/path', 'chess-improvement-plan': '/progress',
+  'learn-chess-step-by-step': '/path', 'chess-improvement-plan': '/progress', 'where-to-get-chess-games-reviewed': '/games',
 };
 // Pages a visitor can open without an account: the button goes straight there.
 const OPEN_TO_VISITORS = new Set(['/kids', '/beginner', '/tournaments']);
@@ -137,6 +138,14 @@ export function SeoLanding({ pageKey, lang }: { pageKey?: string; lang?: string 
         <h1 className="text-[28px] font-black leading-tight sm:text-[34px]" style={{ color: RD.text }}>{page.h1}</h1>
         <p className="text-[15px] leading-relaxed" style={{ color: RD.muted }}>{page.intro}</p>
         <div className="flex flex-wrap items-center gap-3 pt-1"><CtaButton label={page.cta.label} href={page.cta.href} inApp={IN_APP[page.key] ?? '/'} title={page.h1} /><TeacherApprovedBadge size="sm" /></div>
+        {page.video && (
+          <div className="pt-2">
+            <div className={`mx-auto overflow-hidden rounded-[18px] ${page.video.vertical ? 'max-w-[340px]' : ''}`} style={{ border: `1px solid ${RD.border}`, aspectRatio: page.video.vertical ? '9 / 16' : '16 / 9' }}>
+              <iframe className="h-full w-full" src={`https://www.youtube-nocookie.com/embed/${page.video.youtubeId}`} title={page.video.title} loading="lazy"
+                allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen />
+            </div>
+          </div>
+        )}
         <div className="grid gap-3 pt-2 sm:grid-cols-2">
           {page.sections.map((s) => (
             <Card key={s.h}>
