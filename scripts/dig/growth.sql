@@ -1,16 +1,18 @@
--- Totals of members and imported games now and 20/30 days ago. Read-only.
+-- Growth since Nov 6, 2026: daily sign-ups, games imported, page views, visitors. Counts only. Read-only.
+WITH d AS (SELECT generate_series(date '2026-11-06', current_date, interval '1 day')::date AS day)
 SELECT json_build_object(
-  'now', now(),
-  'users_now', (SELECT COUNT(*) FROM users),
-  'users_20d', (SELECT COUNT(*) FROM users WHERE created_at < now() - interval '20 days'),
-  'users_30d', (SELECT COUNT(*) FROM users WHERE created_at < now() - interval '30 days'),
-  'games_now', (SELECT COUNT(*) FROM games),
-  'games_20d', (SELECT COUNT(*) FROM games WHERE created_at < now() - interval '20 days'),
-  'games_30d', (SELECT COUNT(*) FROM games WHERE created_at < now() - interval '30 days'),
-  'reviewed_now', (SELECT COUNT(*) FROM games WHERE review_data IS NOT NULL),
-  'daily', (SELECT json_agg(x ORDER BY d) FROM (
-     SELECT d::date AS d,
-       (SELECT COUNT(*) FROM users WHERE created_at < d + interval '1 day') AS users,
-       (SELECT COUNT(*) FROM games WHERE created_at < d + interval '1 day') AS games
-     FROM generate_series((now() - interval '24 days')::date, now()::date, interval '1 day') d) x)
+  'users_before', (SELECT count(*) FROM users WHERE created_at < '2026-11-06'),
+  'users_now', (SELECT count(*) FROM users),
+  'games_before', (SELECT count(*) FROM games WHERE created_at < '2026-11-06'),
+  'games_now', (SELECT count(*) FROM games),
+  'reviewed_now', (SELECT count(*) FROM games WHERE review_data IS NOT NULL),
+  'ai_reviews_now', (SELECT count(*) FROM games WHERE review_data::jsonb->>'aiCoach' = 'true'),
+  'pv_first', (SELECT min(created_at) FROM page_views),
+  'pv_before', (SELECT count(*) FROM page_views WHERE created_at < '2026-11-06'),
+  'days', (SELECT json_agg(json_build_array(d.day,
+      (SELECT count(*) FROM users u WHERE u.created_at::date = d.day),
+      (SELECT count(*) FROM games g WHERE g.created_at::date = d.day),
+      (SELECT count(*) FROM page_views p WHERE p.created_at >= d.day AND p.created_at < d.day + 1),
+      (SELECT count(DISTINCT p.visitor_id) FROM page_views p WHERE p.created_at >= d.day AND p.created_at < d.day + 1)
+    ) ORDER BY d.day) FROM d)
 );

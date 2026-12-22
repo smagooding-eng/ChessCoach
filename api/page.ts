@@ -158,6 +158,7 @@ interface SeoLink { label: string; href: string }
 interface SeoData {
   key: string; lang: string; path: string; image?: string; title: string; description: string; h1: string; intro: string;
   sections: { h: string; p: string; links?: SeoLink[] }[]; faq: { q: string; a: string }[]; cta: SeoLink; table?: { head: string[]; rows: string[][] };
+  video?: { youtubeId: string; title: string; description: string; uploadDate: string; duration: string; vertical?: boolean };
   alternates: { lang: string; path: string }[]; related: SeoLink[];
 }
 // Plain facts about the site, in the form search engines and AI assistants read (schema.org).
@@ -185,6 +186,7 @@ async function seoPage(key: string, lang: string): Promise<Page | null> {
 <h1>${esc(p.h1)}</h1>
 <p>${esc(p.intro)}</p>
 <p>${link(p.cta)}</p>
+${p.video ? `<figure><iframe src="https://www.youtube-nocookie.com/embed/${esc(p.video.youtubeId)}" title="${esc(p.video.title)}" width="${p.video.vertical ? 315 : 560}" height="${p.video.vertical ? 560 : 315}" loading="lazy" allowfullscreen></iframe><figcaption>${esc(p.video.title)}. <a href="https://www.youtube.com/watch?v=${esc(p.video.youtubeId)}">Watch on YouTube</a></figcaption></figure>` : ''}
 ${p.table ? `<table><thead><tr>${p.table.head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>\n${p.table.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('\n')}\n</tbody></table>` : ''}
 ${p.sections.map((x) => `<h2>${esc(x.h)}</h2>\n<p>${esc(x.p)}</p>${x.links?.length ? `\n<p>${x.links.map(link).join(' · ')}</p>` : ''}`).join('\n')}
 ${p.faq.length ? `${p.faq.map((f) => `<h3>${esc(f.q)}</h3>\n<p>${esc(f.a)}</p>`).join('\n')}` : ''}
@@ -192,6 +194,9 @@ ${p.related.length ? `<nav><p>${p.related.map(link).join(' · ')}</p></nav>` : '
 ${others.length ? `<nav><p>${others.map((a) => `<a href="${esc(a.path)}" hreflang="${esc(a.lang)}">${esc(LANG_NAMES[a.lang] ?? a.lang)}</a>`).join(' · ')}</p></nav>` : ''}
 </main>`;
   const jsonLd = { '@context': 'https://schema.org', '@graph': [APP_LD,
+    ...(p.video ? [{ '@type': 'VideoObject', name: p.video.title, description: p.video.description, uploadDate: p.video.uploadDate, duration: p.video.duration,
+      thumbnailUrl: [`https://i.ytimg.com/vi/${p.video.youtubeId}/hqdefault.jpg`], embedUrl: `https://www.youtube.com/embed/${p.video.youtubeId}`,
+      contentUrl: `https://www.youtube.com/watch?v=${p.video.youtubeId}`, publisher: { '@type': 'Organization', name: 'ChessScout.net', url: SITE } }] : []),
     ...(p.faq.length ? [{ '@type': 'FAQPage', inLanguage: p.lang, mainEntity: p.faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) }] : [])] };
   return { title: p.title, description: p.description, path: p.path, body, image: p.image, lang: p.lang, alternates: p.alternates, jsonLd };
 }
