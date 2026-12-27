@@ -3317,6 +3317,7 @@ type TrialStats = {
   promo: { shown: number; start: number; dismiss: number; closeMedianSecs?: number | null; closedUnder4s?: number };
   inReview?: { shown: number; start: number; checkout: number };
   afterReview?: { shown: number; start: number; closed: number; checkout: number };
+  cancelFlow?: { remind: number; discount: number; reasons: { expensive: number; unused: number; avoid_charge: number; missing: number; skip: number } };
   checkout: { total: number; promo: number; subscription: number; pricing: number; email: number; coach?: number };
   trials: { started: number; inTrial: number; cancelling: number; paid: number; paidCancelling: number; paymentFailed: number; ended: number };
   recent: { email: string | null; status: string; startedAt: string; trialEnd: string | null; outcome: string }[];
@@ -3475,6 +3476,21 @@ function TrialStatsPanel() {
                   <Stat label="Saw it" value={data.inReview.shown} />
                   <Stat label="Tapped Start" value={data.inReview.start} />
                   <Stat label="Checkout opened" value={data.inReview.checkout} />
+                </div>
+              </div>
+            )}
+            {data.cancelFlow && (
+              <div>
+                <p className="mb-1 text-xs font-bold uppercase tracking-wider text-muted-foreground">Trial cancel screen</p>
+                <p className="mb-2 text-[11.5px] text-muted-foreground">What trial members chose when they tapped cancel, and why the ones who cancelled left. Members, counted once.</p>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <Stat label="Kept it: remind me" value={data.cancelFlow.remind} />
+                  <Stat label="Kept it: first month off" value={data.cancelFlow.discount} />
+                  <Stat label="Too expensive" value={data.cancelFlow.reasons.expensive} />
+                  <Stat label="Didn't use it enough" value={data.cancelFlow.reasons.unused} />
+                  <Stat label="Didn't want a charge" value={data.cancelFlow.reasons.avoid_charge} />
+                  <Stat label="Missing something" value={data.cancelFlow.reasons.missing} />
+                  <Stat label="Cancelled, no reason" value={data.cancelFlow.reasons.skip} />
                 </div>
               </div>
             )}

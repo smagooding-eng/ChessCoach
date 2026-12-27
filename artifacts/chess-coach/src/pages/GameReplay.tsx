@@ -661,7 +661,9 @@ export function GameReplay() {
   // Redesign only: Analysis / Key Moments / Report. Classic shows everything
   // in one stack exactly as before (the wrappers below are display:contents).
   const { enabled: redesign } = useDashboardRedesignFlag();
-  const [gtab, setGtab] = useState<'analysis' | 'moments' | 'report'>(() => (typeof window !== 'undefined' && proReportSaved(window.location.pathname) ? 'report' : 'analysis'));
+  // ?view=report (the trial's "Your Pro Report is ready" notice) opens straight on the report.
+  const viewReport = () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('view') === 'report';
+  const [gtab, setGtab] = useState<'analysis' | 'moments' | 'report'>(() => (typeof window !== 'undefined' && (proReportSaved(window.location.pathname) || viewReport()) ? 'report' : 'analysis'));
   // Lifted from MistakeFixView so the existing move-navigation buttons
   // below can drive stepping through the engine's suggested
   // continuation while that tab is active, instead of a separate
@@ -687,7 +689,7 @@ export function GameReplay() {
   // Every game opens in the step-by-step review (Pro included); Full analysis
   // is only for this visit, when chosen.
   // Coming back from a link in the Pro report: open the report again (it restores its place).
-  const backToReport = () => proReportSaved(typeof window !== 'undefined' ? window.location.pathname : '') !== null;
+  const backToReport = () => proReportSaved(typeof window !== 'undefined' ? window.location.pathname : '') !== null || viewReport();
   const [guided, setGuided] = useState(() => !backToReport());
   useEffect(() => { const back = backToReport(); setGuided(!back); if (back) setGtab('report'); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Phones: the coach card under the move buttons stretches down to the bottom

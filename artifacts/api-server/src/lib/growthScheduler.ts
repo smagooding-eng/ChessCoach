@@ -30,6 +30,13 @@ export function startGrowthScheduler() {
       .catch((err: unknown) => logger.error({ error: err instanceof Error ? err.message : 'Unknown' }, '[growth] Checkout recovery error'));
   });
 
+  // Pro trial members: the day-1 "your Pro Report is ready" notice, and the reminder they
+  // asked for on the cancel screen.
+  cron.schedule('*/30 * * * *', async () => {
+    await import('./trialKeep').then(({ runTrialKeep }) => runTrialKeep())
+      .catch((err: unknown) => logger.error({ error: err instanceof Error ? err.message : 'Unknown' }, '[growth] Trial keep error'));
+  });
+
   // Push reminders once a day at 18:00 UTC (2pm New York, 11am California,
   // 7pm London) so nobody's phone buzzes in the middle of the night.
   // Today's 3: one reminder a day, in each member's usual hour.

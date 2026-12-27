@@ -32,6 +32,15 @@ export async function logTrialEvent(userId: string, event: string, source?: stri
   } catch { /* tracking never gets in the way */ }
 }
 
+export async function trialEventCount(userId: string, event: string): Promise<number> {
+  try {
+    await ensureTable();
+    const r = await db.execute(sql`SELECT COUNT(*)::int AS n FROM trial_events WHERE user_id = ${userId} AND event = ${event}`);
+    const list = (Array.isArray(r) ? r : ((r as any)?.rows ?? [])) as { n: number }[];
+    return list[0]?.n ?? 0;
+  } catch { return 0; }
+}
+
 // From the promo itself
 // card_shown / card_start: the offer inside reviews (the locked coach card on a mistake,
 // and the first review's 'What's next'), kept apart from the popup's numbers.
@@ -135,6 +144,8 @@ router.get('/admin/trial-stats', requireAdmin, async (req: Request, res: Respons
       promo: { shown: count('shown'), start: count('start'), dismiss: count('dismiss'),
         closeMedianSecs: close?.median != null ? Math.round(close.median * 10) / 10 : null, closedUnder4s: close?.quick ?? 0 },
       inReview: { shown: count('card_shown'), start: count('card_start'), checkout: count('checkout', 'coach') },
+      cancelFlow: { remind: count('save_remind'), discount: count('save_discount'),
+        reasons: { expensive: count('cancel_reason', 'expensive'), unused: count('cancel_reason', 'unused'), avoid_charge: count('cancel_reason', 'avoid_charge'), missing: count('cancel_reason', 'missing'), skip: count('cancel_reason', 'skip') } },
       afterReview: { shown: count('preview_shown'), start: count('preview_start'), closed: count('preview_close'), checkout: count('checkout', 'preview') },
       checkout: { total: count('checkout'), promo: count('checkout', 'promo'), subscription: count('checkout', 'subscription'), pricing: count('checkout', 'pricing'), email: count('checkout', 'email'), coach: count('checkout', 'coach') },
       trials: { started, inTrial: by('in_trial'), cancelling: by('cancelling'), paid: by('paid') + by('paid_cancelling'), paidCancelling: by('paid_cancelling'), paymentFailed: by('payment_failed'), ended: by('ended') },

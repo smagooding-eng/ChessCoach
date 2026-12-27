@@ -507,13 +507,92 @@ router.get('/stripe/trial-status', async (req: Request, res: Response) => {
   }
 });
 
+// ── Keeping trial members: what they've used, "remind me", a first-month discount ──
+const rowsOfAny = <T,>(r: any): T[] => (Array.isArray(r) ? r : (r?.rows ?? []));
+let remindReady: Promise<void> | null = null;
+export function ensureTrialReminders(): Promise<void> {
+  return remindReady ??= db.execute(sql`CREATE TABLE IF NOT EXISTS trial_reminders (
+    user_id VARCHAR PRIMARY KEY, subscription_id VARCHAR NOT NULL, trial_end TIMESTAMPTZ NOT NULL,
+    requested_at TIMESTAMPTZ NOT NULL DEFAULT now(), sent_at TIMESTAMPTZ)`).then(() => undefined)
+    .catch((e) => { remindReady = null; throw e; });
+}
+const SAVE_COUPON = 'cs_trial_save_50';
+const SAVE_PERCENT = 50;
+
+// What a trial member has used since the trial began, for the "before you go" screen.
+router.get('/stripe/trial-usage', async (req: Request, res: Response) => {
+  if (!req.isAuthenticated()) { res.status(401).json({ error: 'Not authenticated' }); return; }
+  try {
+    const t = await currentTrial(req.user.id);
+    if (!t) { res.json({ trialing: false }); return; }
+    const since = new Date(((t.trial_start ?? t.created) as number) * 1000).toISOString();
+    const r = rowsOfAny<{ reviews: number; scouts: number }>(await db.execute(sql`
+      SELECT COUNT(DISTINCT target_username) FILTER (WHERE type IN ('review', 'bulk_review'))::int AS reviews,
+             COUNT(DISTINCT target_username) FILTER (WHERE type = 'scout')::int AS scouts
+      FROM background_jobs WHERE user_id = ${req.user.id} AND created_at >= ${since}`))[0];
+    const coached = rowsOfAny<{ n: number }>(await db.execute(sql`
+      SELECT COUNT(*)::int AS n FROM games WHERE user_id = ${req.user.id} AND review_data::jsonb->>'aiCoach' = 'true'`))[0]?.n ?? 0;
+    await ensureTrialReminders();
+    const reminded = rowsOfAny<{ n: number }>(await db.execute(sql`SELECT COUNT(*)::int AS n FROM trial_reminders WHERE user_id = ${req.user.id} AND subscription_id = ${t.id}`))[0]?.n > 0;
+    const { trialEventCount } = await import('./trialTracking');
+    const discountUsed = (await trialEventCount(req.user.id, 'save_discount')) > 0;
+    res.json({ trialing: true, trialEnd: t.trial_end, reviews: r?.reviews ?? 0, scouts: r?.scouts ?? 0, coached, reminded,
+      discount: discountUsed ? null : { percent: SAVE_PERCENT, price: (t.items.data[0]?.price?.unit_amount ?? 500) / 100 } });
+  } catch (err: any) {
+    console.error('Trial usage error:', err?.message);
+    res.json({ trialing: false });
+  }
+});
+
+// "Keep my trial; remind me the day before it ends."
+router.post('/stripe/trial-remind', async (req: Request, res: Response) => {
+  if (!req.isAuthenticated()) { res.status(401).json({ error: 'Not authenticated' }); return; }
+  try {
+    const t = await currentTrial(req.user.id);
+    if (!t?.trial_end) { res.status(400).json({ error: 'No free trial found.' }); return; }
+    await ensureTrialReminders();
+    await db.execute(sql`INSERT INTO trial_reminders (user_id, subscription_id, trial_end) VALUES (${req.user.id}, ${t.id}, to_timestamp(${t.trial_end}))
+      ON CONFLICT (user_id) DO UPDATE SET subscription_id = EXCLUDED.subscription_id, trial_end = EXCLUDED.trial_end, requested_at = now(), sent_at = NULL`);
+    const { logTrialEvent } = await import('./trialTracking');
+    await logTrialEvent(req.user.id, 'save_remind', 'cancel');
+    res.json({ ok: true, remindAt: t.trial_end - 86400 });
+  } catch (err: any) {
+    console.error('Trial remind error:', err?.message);
+    res.status(500).json({ error: 'Could not set the reminder. Please try again.' });
+  }
+});
+
+// "Keep Pro: first month at half price." Once per member.
+router.post('/stripe/trial-discount', async (req: Request, res: Response) => {
+  if (!req.isAuthenticated()) { res.status(401).json({ error: 'Not authenticated' }); return; }
+  try {
+    const t = await currentTrial(req.user.id);
+    if (!t) { res.status(400).json({ error: 'No free trial found.' }); return; }
+    const { logTrialEvent, trialEventCount } = await import('./trialTracking');
+    if ((await trialEventCount(req.user.id, 'save_discount')) > 0) { res.status(400).json({ error: 'This offer has already been used.' }); return; }
+    const stripe = await getUncachableStripeClient();
+    try { await stripe.coupons.retrieve(SAVE_COUPON); }
+    catch { await stripe.coupons.create({ id: SAVE_COUPON, percent_off: SAVE_PERCENT, duration: 'once', name: `First month ${SAVE_PERCENT}% off` }); }
+    await stripe.subscriptions.update(t.id, { discounts: [{ coupon: SAVE_COUPON }] });
+    await logTrialEvent(req.user.id, 'save_discount', 'cancel');
+    res.json({ ok: true });
+  } catch (err: any) {
+    console.error('Trial discount error:', err?.message);
+    res.status(500).json({ error: 'Could not apply the offer. Please try again.' });
+  }
+});
+
+const CANCEL_REASONS = new Set(['expensive', 'unused', 'avoid_charge', 'missing', 'skip']);
 router.post('/stripe/cancel-trial', async (req: Request, res: Response) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: 'Not authenticated' }); return; }
   try {
     const t = await currentTrial(req.user.id);
     if (!t) { res.status(400).json({ error: 'No free trial to cancel.' }); return; }
+    const reason = typeof req.body?.reason === 'string' && CANCEL_REASONS.has(req.body.reason) ? req.body.reason : 'skip';
     const stripe = await getUncachableStripeClient();
     await stripe.subscriptions.cancel(t.id);
+    const { logTrialEvent } = await import('./trialTracking');
+    await logTrialEvent(req.user.id, 'cancel_reason', reason);
     res.json({ canceled: true });
   } catch (err: any) {
     console.error('Cancel trial error:', err?.message);

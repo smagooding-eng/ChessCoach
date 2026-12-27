@@ -139,10 +139,30 @@ export function Subscription() {
     apiFetch('/api/stripe/trial-status', { credentials: 'include' }).then(r => r.json())
       .then(d => setTrialTerms(d?.trialing && d.cancelEndsTrial ? { trialEnd: Number(d.trialEnd) } : null)).catch(() => {});
   }, [isAuthenticated, isPremium]);
-  const cancelTrialNow = async () => {
+  // "Before you go": what they've used, remind me / first-month offer, then one question.
+  type TrialUsage = { reviews: number; scouts: number; coached: number; reminded: boolean; discount: { percent: number; price: number } | null };
+  const [usage, setUsage] = useState<TrialUsage | null>(null);
+  const [saveStep, setSaveStep] = useState<'save' | 'reason' | 'reminded' | 'discounted'>('save');
+  const [saveBusy, setSaveBusy] = useState<string | null>(null);
+  useEffect(() => {
+    if (!trialAsk) return;
+    setSaveStep('save');
+    apiFetch('/api/stripe/trial-usage', { credentials: 'include' }).then(r => r.json())
+      .then(d => { if (d?.trialing) setUsage(d); }).catch(() => {});
+  }, [trialAsk]);
+  const saveAction = async (path: string, next: 'reminded' | 'discounted') => {
+    setSaveBusy(path); setPortalError('');
+    try {
+      const r = await apiFetch(path, { method: 'POST', credentials: 'include' });
+      const d = await r.json();
+      if (d.ok) setSaveStep(next); else setPortalError(d.error || 'Something went wrong. Please try again.');
+    } catch { setPortalError('Connection error. Please try again.'); }
+    finally { setSaveBusy(null); }
+  };
+  const cancelTrialNow = async (reason = 'skip') => {
     setTrialCancelBusy(true); setPortalError('');
     try {
-      const r = await apiFetch('/api/stripe/cancel-trial', { method: 'POST', credentials: 'include' });
+      const r = await apiFetch('/api/stripe/cancel-trial', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason }) });
       const d = await r.json();
       if (d.canceled) window.location.reload();
       else setPortalError(d.error || 'Could not cancel the trial. Please try again.');
@@ -302,17 +322,76 @@ export function Subscription() {
               ))}
             </div>
 
-            {trialAsk && trialTerms ? (
-              <div className="mb-3 rounded-xl p-4 text-sm" style={{ background: '#302e2b', border: '1px solid rgba(255,255,255,.08)' }}>
-                <p className="font-bold">Cancel your free trial?</p>
-                <p className="mt-1 text-muted-foreground">Cancelling during the trial ends Pro right away. You won't be charged. Your trial otherwise runs until {new Date(trialTerms.trialEnd * 1000).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}.</p>
-                <div className="mt-3 grid grid-cols-2 gap-2">
-                  <button onClick={() => setTrialAsk(false)} className="rounded-lg bg-primary px-3 py-2.5 font-bold text-primary-foreground">Keep my trial</button>
-                  <button onClick={cancelTrialNow} disabled={trialCancelBusy} className="rounded-lg bg-secondary px-3 py-2.5 font-bold disabled:opacity-60">{trialCancelBusy ? <Loader2 className="mx-auto h-4 w-4 animate-spin" /> : 'Cancel now'}</button>
+            {trialAsk && trialTerms ? (() => {
+              const endDay = new Date(trialTerms.trialEnd * 1000).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+              const remindDay = new Date((trialTerms.trialEnd - 86400) * 1000).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+              const box = { background: '#302e2b', border: '1px solid rgba(255,255,255,.08)' };
+              const used: string[] = [];
+              if (usage) {
+                const coached = usage.coached;
+                if (coached > 0) used.push(`${coached} game${coached === 1 ? '' : 's'} reviewed with the Pro coach`);
+                if (usage.scouts > 0) used.push(`${usage.scouts} opponent${usage.scouts === 1 ? '' : 's'} scouted`);
+              }
+              if (saveStep === 'reminded') return (
+                <div className="mb-3 rounded-xl p-4 text-sm" style={box}>
+                  <p className="font-bold">You're all set</p>
+                  <p className="mt-1 text-muted-foreground">Your trial keeps running until {endDay}. We'll email you and send a notification on {remindDay}, the day before it ends.</p>
+                  <button onClick={() => setTrialAsk(false)} className="mt-3 w-full rounded-lg bg-primary px-3 py-2.5 font-bold text-primary-foreground">Back to Pro</button>
                 </div>
-                <button onClick={handlePortal} disabled={portalLoading} className="mt-2 w-full text-center text-xs font-bold text-muted-foreground">Update card or billing details instead</button>
-              </div>
-            ) : null}
+              );
+              if (saveStep === 'discounted') return (
+                <div className="mb-3 rounded-xl p-4 text-sm" style={box}>
+                  <p className="font-bold">Done: your first month is {usage?.discount?.percent ?? 50}% off</p>
+                  <p className="mt-1 text-muted-foreground">Your trial keeps running until {endDay}. After that, your first month is ${usage?.discount ? (usage.discount.price * (100 - usage.discount.percent) / 100).toFixed(2) : '2.50'}, then the regular price. You can still cancel any time in Settings.</p>
+                  <button onClick={() => setTrialAsk(false)} className="mt-3 w-full rounded-lg bg-primary px-3 py-2.5 font-bold text-primary-foreground">Back to Pro</button>
+                </div>
+              );
+              if (saveStep === 'reason') return (
+                <div className="mb-3 rounded-xl p-4 text-sm" style={box}>
+                  <p className="font-bold">One quick question before you go</p>
+                  <p className="mt-1 text-muted-foreground">Why are you cancelling? Tap one; it cancels your trial. Cancelling ends Pro right away, and you won't be charged.</p>
+                  <div className="mt-3 grid gap-2">
+                    {([['expensive', "It's too expensive"], ['unused', "I didn't use it enough"], ['avoid_charge', "I didn't want to be charged later"], ['missing', "It's missing something I need"]] as const).map(([k, label]) => (
+                      <button key={k} onClick={() => cancelTrialNow(k)} disabled={trialCancelBusy} className="rounded-lg bg-secondary px-3 py-2.5 text-left font-bold disabled:opacity-60">{label}</button>
+                    ))}
+                  </div>
+                  <div className="mt-3 flex items-center justify-between text-xs font-bold text-muted-foreground">
+                    <button onClick={() => setSaveStep('save')}>&larr; Back</button>
+                    <button onClick={() => cancelTrialNow('skip')} disabled={trialCancelBusy}>{trialCancelBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Skip and cancel'}</button>
+                  </div>
+                </div>
+              );
+              return (
+                <div className="mb-3 rounded-xl p-4 text-sm" style={box}>
+                  <p className="font-bold">Before you cancel your free trial</p>
+                  {used.length > 0 ? (
+                    <>
+                      <p className="mt-1 text-muted-foreground">During your trial so far:</p>
+                      <ul className="mt-1.5 space-y-1">{used.map((u) => <li key={u} className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-primary" />{u}</li>)}</ul>
+                    </>
+                  ) : (
+                    <p className="mt-1 text-muted-foreground">You haven't tried the Pro coach yet. Open any game and tap Start review: the coach explains every move, then gives you a full Pro Report.</p>
+                  )}
+                  <p className="mt-2 text-muted-foreground">Your trial runs until {endDay}. You won't be charged before then.</p>
+                  <div className="mt-3 grid gap-2">
+                    {usage?.reminded ? (
+                      <button onClick={() => setTrialAsk(false)} className="rounded-lg bg-primary px-3 py-2.5 font-bold text-primary-foreground">Keep my trial (reminder already set for {remindDay})</button>
+                    ) : (
+                      <button onClick={() => saveAction('/api/stripe/trial-remind', 'reminded')} disabled={!!saveBusy} className="rounded-lg bg-primary px-3 py-2.5 font-bold text-primary-foreground disabled:opacity-60">
+                        {saveBusy === '/api/stripe/trial-remind' ? <Loader2 className="mx-auto h-4 w-4 animate-spin" /> : 'Keep my trial, remind me the day before it ends'}
+                      </button>
+                    )}
+                    {usage?.discount && (
+                      <button onClick={() => saveAction('/api/stripe/trial-discount', 'discounted')} disabled={!!saveBusy} className="rounded-lg bg-secondary px-3 py-2.5 font-bold disabled:opacity-60">
+                        {saveBusy === '/api/stripe/trial-discount' ? <Loader2 className="mx-auto h-4 w-4 animate-spin" /> : `Keep Pro: first month $${(usage.discount.price * (100 - usage.discount.percent) / 100).toFixed(2)} instead of $${usage.discount.price.toFixed(2)}`}
+                      </button>
+                    )}
+                    <button onClick={() => setSaveStep('reason')} className="rounded-lg px-3 py-2 text-xs font-bold text-muted-foreground">Cancel anyway</button>
+                  </div>
+                  <button onClick={handlePortal} disabled={portalLoading} className="mt-1 w-full text-center text-xs font-bold text-muted-foreground">Update card or billing details instead</button>
+                </div>
+              );
+            })() : null}
             <button
               onClick={trialTerms && !trialAsk ? () => setTrialAsk(true) : handlePortal}
               disabled={portalLoading}
