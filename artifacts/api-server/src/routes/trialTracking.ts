@@ -21,7 +21,7 @@ function ensureTable(): Promise<void> {
   })().catch((e) => { ready = null; throw e; }));
 }
 
-const SOURCES = new Set(['promo', 'subscription', 'pricing', 'email', 'coach', 'preview']);
+const SOURCES = new Set(['promo', 'subscription', 'pricing', 'email', 'coach', 'preview', 'report']);
 export const trialSource = (s: unknown): string => (typeof s === 'string' && SOURCES.has(s) ? s : 'subscription');
 
 /** One step of the trial funnel for a member (never throws). */
@@ -44,12 +44,12 @@ export async function trialEventCount(userId: string, event: string): Promise<nu
 // From the promo itself
 // card_shown / card_start: the offer inside reviews (the locked coach card on a mistake,
 // and the first review's 'What's next'), kept apart from the popup's numbers.
-const PROMO_EVENTS = new Set(['shown', 'start', 'dismiss', 'checkout_failed', 'card_shown', 'card_start', 'preview_shown', 'preview_start', 'preview_close']);
+const PROMO_EVENTS = new Set(['shown', 'start', 'dismiss', 'checkout_failed', 'card_shown', 'card_start', 'preview_shown', 'preview_start', 'preview_close', 'report_shown', 'report_start']);
 router.post('/trial/track', async (req: Request, res: Response) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: 'Not authenticated' }); return; }
   const event = String(req.body?.event ?? '');
   if (!PROMO_EVENTS.has(event)) { res.status(400).json({ error: 'Unknown event' }); return; }
-  await logTrialEvent(req.user.id, event, event.startsWith('card_') ? 'coach' : event.startsWith('preview_') ? 'preview' : 'promo');
+  await logTrialEvent(req.user.id, event, event.startsWith('card_') ? 'coach' : event.startsWith('preview_') ? 'preview' : event.startsWith('report_') ? 'report' : 'promo');
   res.json({ ok: true });
 });
 
@@ -146,6 +146,7 @@ router.get('/admin/trial-stats', requireAdmin, async (req: Request, res: Respons
       inReview: { shown: count('card_shown'), start: count('card_start'), checkout: count('checkout', 'coach') },
       cancelFlow: { remind: count('save_remind'), discount: count('save_discount'),
         reasons: { expensive: count('cancel_reason', 'expensive'), unused: count('cancel_reason', 'unused'), avoid_charge: count('cancel_reason', 'avoid_charge'), missing: count('cancel_reason', 'missing'), skip: count('cancel_reason', 'skip') } },
+      freeReport: { shown: count('report_shown'), start: count('report_start'), checkout: count('checkout', 'report') },
       afterReview: { shown: count('preview_shown'), start: count('preview_start'), closed: count('preview_close'), checkout: count('checkout', 'preview') },
       checkout: { total: count('checkout'), promo: count('checkout', 'promo'), subscription: count('checkout', 'subscription'), pricing: count('checkout', 'pricing'), email: count('checkout', 'email'), coach: count('checkout', 'coach') },
       trials: { started, inTrial: by('in_trial'), cancelling: by('cancelling'), paid: by('paid') + by('paid_cancelling'), paidCancelling: by('paid_cancelling'), paymentFailed: by('payment_failed'), ended: by('ended') },

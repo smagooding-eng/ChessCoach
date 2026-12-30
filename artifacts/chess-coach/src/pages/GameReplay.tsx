@@ -31,6 +31,7 @@ import { useBotName, useBotTag } from '@/lib/botAvatars';
 import { useUser } from '@/hooks/use-user';
 import { useChessPlayer } from '@/hooks/use-chess-player';
 import { apiFetch } from '@/lib/api';
+import { startTrial } from '@/lib/startTrial';
 import { WaitTipCarousel } from '@/components/WaitTipCarousel';
 import { AICoachCard, type AICoachTone } from '@/components/AICoachCard';
 import { ProUpsell } from '@/components/ProUpsell';
@@ -990,7 +991,16 @@ export function GameReplay() {
   // Step-by-step review is the main review for everyone; the full in-depth
   // analysis view is for Pro members (who can switch between the two).
   const canFullAnalysis = !!isPremium;
-  const showGuided = !canFullAnalysis || guided;
+  // Free members: the game report from their engine review (the coach's parts stay Pro).
+  const [freeReport, setFreeReport] = useState(() => viewReport());
+  const showFreeReport = !canFullAnalysis && freeReport && reviewMoves.length > 0;
+  const showGuided = canFullAnalysis ? guided : !showFreeReport;
+  const freeReportCounted = useRef<number | null>(null);
+  useEffect(() => {
+    if (!showFreeReport || !game || freeReportCounted.current === game.id) return;
+    freeReportCounted.current = game.id;
+    void apiFetch('/api/trial/track', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ event: 'report_shown' }) }).catch(() => {});
+  }, [showFreeReport, game]);
   // The last step of the step-by-step review: "Continue to Pro report".
   const openReport = useCallback(() => { setGtab('report'); setGuided(false); }, []);
   // Full analysis always comes with the AI coach: a Pro member opening it on a
@@ -1226,6 +1236,7 @@ export function GameReplay() {
         onRetryReview={() => { setReviewError(null); void handleReview(true); }}
         canFullAnalysis={canFullAnalysis}
         onUpgrade={() => navigate('/subscription?from=full-analysis')}
+        onFreeReport={!canFullAnalysis ? () => { setFreeReport(true); window.scrollTo(0, 0); } : undefined}
         canRemix={!!authUser?.isAdmin}
         moves={moves as any}
         startFen={gameStartFen}
@@ -1244,6 +1255,39 @@ export function GameReplay() {
         mySide={mySide}
         onBack={() => { if (canGoBack()) window.history.back(); else navigate('/games'); }}
         endExtra={authUser && reviewMoves.length > 0 && [authUser.chesscomUsername, authUser.lichessUsername].filter(Boolean).map((n) => String(n).toLowerCase()).some((n) => n === (game.whiteUsername ?? '').toLowerCase() || n === (game.blackUsername ?? '').toLowerCase()) ? <StayInTouchCard /> : null}
+      /></>
+    );
+  }
+
+  if (showFreeReport) {
+    return (<>{shareFab}
+      <ProAnalysis
+        game={game}
+        moves={moves as any}
+        startFen={gameStartFen}
+        reviewMoves={reviewMoves}
+        summary={null}
+        accuracy={gameAccuracy}
+        reviewing={reviewing}
+        progress={reviewProgress}
+        reviewError={reviewError}
+        meColor={mySide}
+        whiteAvatar={whitePlayer?.avatar}
+        blackAvatar={blackPlayer?.avatar}
+        ply={currentMove}
+        setPly={(n) => setCurrentMove(Math.max(0, Math.min(maxMoves, n)))}
+        flipped={flipped}
+        onFlip={() => setFlipped((f) => !f)}
+        onReview={() => {}}
+        onStepByStep={() => setFreeReport(false)}
+        onJumpIn={() => {}}
+        reportOnly={{
+          onTry: () => {
+            void apiFetch('/api/trial/track', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ event: 'report_start' }) }).catch(() => {});
+            void startTrial('report');
+          },
+          onJump: (p) => { followReview.current = false; setIsPlaying(false); setPracticeMode(false); setCurrentMove(p); setFreeReport(false); window.scrollTo(0, 0); },
+        }}
       /></>
     );
   }

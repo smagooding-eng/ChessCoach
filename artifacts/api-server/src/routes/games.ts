@@ -440,6 +440,20 @@ router.get("/games/elo-progress", async (req, res): Promise<void> => {
   }
 });
 
+// A new Pro trial's first coached review: the member's most recent loss (a recent game
+// if they have no losses), not against a bot. Pro only; the coach runs when they open it.
+router.get("/games/first-coach-pick", requireAuth, async (req, res): Promise<void> => {
+  try {
+    if (!(await isUserPremium(req.user!.id))) { res.json({ id: null }); return; }
+    const r = await db.execute(sql`
+      SELECT id FROM games WHERE user_id = ${req.user!.id} AND platform IS DISTINCT FROM 'bot'
+        AND white_username NOT ILIKE '% (Bot)' AND black_username NOT ILIKE '% (Bot)'
+      ORDER BY (result = 'loss') DESC, played_at DESC NULLS LAST LIMIT 1`);
+    const rows = (Array.isArray(r) ? r : ((r as any)?.rows ?? [])) as { id: number }[];
+    res.json({ id: rows[0]?.id ?? null });
+  } catch { res.json({ id: null }); }
+});
+
 router.get("/games", requireAuth, async (req, res): Promise<void> => {
   const query = ListGamesQueryParams.safeParse(req.query);
   let limit = query.success ? (query.data.limit ?? 50) : 50;

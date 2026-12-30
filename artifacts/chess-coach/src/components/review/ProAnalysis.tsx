@@ -68,6 +68,9 @@ export interface ProAnalysisProps {
   onJumpIn: (fenBefore: string) => void;
   initialTab?: 'report' | 'board';
   backHref?: string;
+  /** Free members: only the Report, from the engine review. The coach's written summary and
+   *  move notes (the AI) stay locked; tapping a move goes back to the step-by-step review. */
+  reportOnly?: { onTry: () => void; onJump: (ply: number) => void };
 }
 
 // ── Look ────────────────────────────────────────────────────────────────────
@@ -252,7 +255,8 @@ const THEME: Record<string, { label: string; why: string; href: string; cta: str
 const GOODISH = new Set<Classification>(['best', 'great', 'brilliant', 'excellent']);
 const fmtSecs = (s: number) => (s >= 60 ? `${Math.floor(s / 60)}m ${Math.round(s % 60)}s` : `${Math.round(s)}s`);
 
-function DeepReport({ reviewMoves, moves, me, game, onGo, moveNo, onLeave }: {
+function DeepReport({ reviewMoves, moves, me, game, onGo, moveNo, onLeave, noCoach = false }: {
+  noCoach?: boolean;
   reviewMoves: ProReviewMove[]; moves: GameMove[]; me: 'w' | 'b';
   game: ProAnalysisProps['game']; onGo: (ply: number) => void; moveNo: (idx: number) => string; onLeave: () => void;
 }) {
@@ -262,7 +266,7 @@ function DeepReport({ reviewMoves, moves, me, game, onGo, moveNo, onLeave }: {
   const myWin = (cp: number) => (me === 'w' ? winPct(cp) : 100 - winPct(cp));
   const evalBefore = (idx: number) => { for (let k = idx - 1; k >= 0; k--) { const r = byIdx.get(k); if (typeof r?.evalAfterCp === 'number') return r.evalAfterCp; } return 20; };
   const who = (m: ProReviewMove) => (m.color === myColor ? 'You' : 'Opponent');
-  const note = (m: ProReviewMove) => m.coachTake || m.explanation;
+  const note = (m: ProReviewMove) => (noCoach ? m.explanation : m.coachTake || m.explanation);
 
   // Where it was decided: the bad move with the biggest swing in your winning chances.
   const decisive = useMemo(() => {
@@ -469,10 +473,12 @@ function DeepReport({ reviewMoves, moves, me, game, onGo, moveNo, onLeave }: {
 // ── Component ───────────────────────────────────────────────────────────────
 export function ProAnalysis(props: ProAnalysisProps) {
   const {
-    game, moves, startFen, reviewMoves, summary, accuracy, reviewing, progress, reviewError, meColor,
+    game, moves, startFen, reviewMoves, accuracy, reviewing, progress, reviewError, meColor,
     whiteAvatar, blackAvatar, ply, setPly, flipped, onFlip, onReview, onStepByStep, onJumpIn, backHref = '/games',
   } = props;
-  const [tab, setTab] = useState<'report' | 'board'>(props.initialTab ?? 'report');
+  const reportOnly = props.reportOnly;
+  const summary = reportOnly ? null : props.summary;
+  const [tab, setTab] = useState<'report' | 'board'>(reportOnly ? 'report' : (props.initialTab ?? 'report'));
   const [isPlaying, setIsPlaying] = useState(false);
   const [slide, setSlide] = useState<0 | 1>(0);
   const [engineStep, setEngineStep] = useState(0);
@@ -531,6 +537,7 @@ export function ProAnalysis(props: ProAnalysisProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reviewMoves.length]);
   const goBoard = (p: number) => {
+    if (reportOnly) { reportOnly.onJump(Math.max(0, Math.min(maxPly, p))); return; }
     setIsPlaying(false);
     if (tab === 'report' && !wide) {
       reportY.current = window.scrollY;
@@ -703,6 +710,22 @@ export function ProAnalysis(props: ProAnalysisProps) {
             </div>
           </div>
 
+          {/* Free members: the coach's part is Pro (it's the AI); the rest of the report is theirs. */}
+          {reportOnly && (
+            <div className="rounded-[20px] p-4" style={card}>
+              <div className="flex items-center gap-2">
+                <BrainCircuit size={18} style={{ color: RD.green }} />
+                <b className="text-[15px] font-extrabold" style={{ color: RD.text }}>The coach's summary</b>
+                <span className="ml-auto rounded-full px-2 py-0.5 text-[10.5px] font-black uppercase tracking-wider" style={{ background: RD.cardSolid, color: RD.muted, border: `1px solid ${RD.border}` }}>Pro</span>
+              </div>
+              <p className="mt-2 text-[14px] leading-relaxed" style={{ color: RD.muted }}>
+                With Pro, the coach writes up this game in plain English: what decided it, your key mistakes and why, what you did well, and what to work on next. It also explains every move in your step-by-step review.
+              </p>
+              <button onClick={reportOnly.onTry} className="mt-3 w-full rounded-[14px] py-3 text-[15px] font-extrabold" style={{ background: RD.green, color: '#fff' }}>Try Pro free for 3 days</button>
+              <p className="mt-2 text-center text-[11.5px]" style={{ color: RD.muted }}>Then $5/month. Card needed; cancel anytime in Settings.</p>
+            </div>
+          )}
+
           {/* Coach's summary */}
           {summary && (() => {
             // only your own mistakes (older reports could include the opponent's)
@@ -779,7 +802,7 @@ export function ProAnalysis(props: ProAnalysisProps) {
             );
           })()}
 
-          <DeepReport reviewMoves={reviewMoves} moves={moves} me={me} game={game} onGo={goBoard} moveNo={moveNo} onLeave={() => saveReportPlace(ply, panelRef.current)} />
+          <DeepReport noCoach={!!reportOnly} reviewMoves={reviewMoves} moves={moves} me={me} game={game} onGo={goBoard} moveNo={moveNo} onLeave={() => saveReportPlace(ply, panelRef.current)} />
 
           {/* Turning points */}
           {turning.length > 0 && (
@@ -945,6 +968,15 @@ export function ProAnalysis(props: ProAnalysisProps) {
   const tabBtn = (id: 'report' | 'board', label: string) => (
     <button onClick={() => { if (id === 'report' && reportY.current !== null) window.history.back(); else setTab(id); }} className="flex-1 rounded-[12px] py-2.5 text-[14px] font-extrabold transition-colors"
       style={tab === id ? { background: RD.green, color: '#fff' } : { color: RD.muted }}>{label}</button>
+  );
+
+  if (reportOnly) return (
+    <div className="mx-auto w-full max-w-[700px] px-3 pb-28 md:px-0 md:pb-10">
+      <div ref={topRef} className="scroll-mt-2" />
+      <RedesignHeader dense title="Your game report" backHref={backHref}
+        right={<button onClick={onStepByStep} disabled={!reviewed} aria-label="Step-by-step review" title="Step-by-step review" className="grid h-9 w-9 place-items-center rounded-full disabled:opacity-30"><Sparkles size={19} /></button>} />
+      {report}
+    </div>
   );
 
   return (

@@ -104,6 +104,25 @@ export function Subscription() {
   const [trialLoading, setTrialLoading] = useState(false);
   const [trialError, setTrialError] = useState('');
   const isTrialStart = searchParams?.get('trial') === '1';
+  // A trial just started: open the member's most recent loss with the Pro coach on it,
+  // so the first thing they see is what Pro does with their own game.
+  const [firstPick, setFirstPick] = useState<number | null>(null);
+  useEffect(() => {
+    if (!isSuccess || !isTrialStart || isPremium) return;
+    let n = 0;
+    const t = window.setInterval(() => { if (++n > 10) window.clearInterval(t); else refreshSubscription(); }, 2500);
+    return () => window.clearInterval(t);
+  }, [isSuccess, isTrialStart, isPremium, refreshSubscription]);
+  useEffect(() => {
+    if (!isSuccess || !isTrialStart || !isPremium || firstPick !== null) return;
+    let go: number | undefined;
+    apiFetch('/api/games/first-coach-pick', { credentials: 'include' }).then(r => r.json()).then(d => {
+      if (!d?.id) return;
+      setFirstPick(d.id);
+      go = window.setTimeout(() => setLocation(`/games/${d.id}`), 3500);
+    }).catch(() => {});
+    return () => { if (go) window.clearTimeout(go); };
+  }, [isSuccess, isTrialStart, isPremium, firstPick, setLocation]);
   useEffect(() => {
     if (!isAuthenticated || isPremium) { setTrialOffer(null); return; }
     apiFetch('/api/stripe/trial-offer', { credentials: 'include' })
@@ -258,12 +277,15 @@ export function Subscription() {
         <motion.div
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="mb-6 p-4 rounded-xl bg-green-500/10 border border-green-500/30 text-green-400 text-center"
+          className="mb-6 p-4 rounded-xl text-center font-semibold" style={{ background: '#302e2b', border: '1px solid rgba(255,255,255,.08)', color: '#95C45A' }}
         >
           <Check className="w-5 h-5 inline-block mr-2" />
           {isTrialStart
-            ? 'Your free Pro trial has started. Enjoy every Pro feature!'
+            ? (firstPick ? 'Your free Pro trial has started. Opening your last loss with the Pro coach…' : 'Your free Pro trial has started. Enjoy every Pro feature!')
             : 'Welcome to ChessScout.net Pro! Your subscription is now active.'}
+          {isTrialStart && firstPick && (
+            <button onClick={() => setLocation(`/games/${firstPick}`)} className="mt-3 block w-full rounded-lg bg-primary px-3 py-2.5 font-bold text-primary-foreground">Open my coached review now</button>
+          )}
         </motion.div>
       )}
       {isCanceled && (

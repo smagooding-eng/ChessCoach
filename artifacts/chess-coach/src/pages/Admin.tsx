@@ -3317,6 +3317,7 @@ type TrialStats = {
   promo: { shown: number; start: number; dismiss: number; closeMedianSecs?: number | null; closedUnder4s?: number };
   inReview?: { shown: number; start: number; checkout: number };
   afterReview?: { shown: number; start: number; closed: number; checkout: number };
+  freeReport?: { shown: number; start: number; checkout: number };
   cancelFlow?: { remind: number; discount: number; reasons: { expensive: number; unused: number; avoid_charge: number; missing: number; skip: number } };
   checkout: { total: number; promo: number; subscription: number; pricing: number; email: number; coach?: number };
   trials: { started: number; inTrial: number; cancelling: number; paid: number; paidCancelling: number; paymentFailed: number; ended: number };
@@ -3476,6 +3477,17 @@ function TrialStatsPanel() {
                   <Stat label="Saw it" value={data.inReview.shown} />
                   <Stat label="Tapped Start" value={data.inReview.start} />
                   <Stat label="Checkout opened" value={data.inReview.checkout} />
+                </div>
+              </div>
+            )}
+            {data.freeReport && (
+              <div>
+                <p className="mb-1 text-xs font-bold uppercase tracking-wider text-muted-foreground">Free game report</p>
+                <p className="mb-2 text-[11.5px] text-muted-foreground">Free members who opened the game report after a review (coach's parts locked), and who tapped the trial from it. Members, counted once.</p>
+                <div className="grid grid-cols-3 gap-2">
+                  <Stat label="Opened the report" value={data.freeReport.shown} />
+                  <Stat label="Tapped the trial" value={data.freeReport.start} />
+                  <Stat label="Opened checkout" value={data.freeReport.checkout} />
                 </div>
               </div>
             )}
