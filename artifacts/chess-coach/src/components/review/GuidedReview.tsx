@@ -154,6 +154,8 @@ export interface GuidedReviewProps {
   canFullAnalysis?: boolean;
   /** Not Pro: where "Full analysis (Pro)" goes (the Pro page). */
   onUpgrade?: () => void;
+  /** Not Pro: "See your game report" at the end (the report from the engine review, coach locked). */
+  onFreeReport?: () => void;
   /** Admin: show the Remix button (a random board and pieces on every move, for content). */
   canRemix?: boolean;
 }
@@ -335,13 +337,13 @@ function FirstReviewNext({ onDaily, onPlay, onHome, offerTrial, askedAbove }: { 
   );
 }
 
-export function GuidedReview({ moves, startFen, reviewMoves, ply, setPly, flipped, onFlip, whiteName, blackName, accuracy, result, onExit, onReport, onBack, endExtra, coachPending = false, coachProgress = null, liveEvals = null, status = 'ready', progress, errorText, onRetryReview, canFullAnalysis = true, onUpgrade, canRemix = false, firstReview = false, mySide = null, gameId }: GuidedReviewProps) {
+export function GuidedReview({ moves, startFen, reviewMoves, ply, setPly, flipped, onFlip, whiteName, blackName, accuracy, result, onExit, onReport, onBack, endExtra, coachPending = false, coachProgress = null, liveEvals = null, status = 'ready', progress, errorText, onRetryReview, canFullAnalysis = true, onUpgrade, onFreeReport, canRemix = false, firstReview = false, mySide = null, gameId }: GuidedReviewProps) {
   // Remix (admin, for content): a new random board and piece set on every move.
   const [remixOn, setRemixOn] = useState(false);
   const remixLooks = useRef(new Map<number, BoardLook>());
   // Full analysis (with the AI coach) is Pro: members go there, others to the Pro page.
   const openFull = canFullAnalysis ? onExit : (onUpgrade ?? onExit);
-  const openReport = canFullAnalysis ? (onReport ?? onExit) : (onUpgrade ?? onExit);
+  const openReport = canFullAnalysis ? (onReport ?? onExit) : (onFreeReport ?? onUpgrade ?? onExit);
   const max = moves.length;
   const [mode, setMode] = useState<Mode>({ kind: 'main' });
   const [, navigateTo] = useLocation();
@@ -953,7 +955,7 @@ export function GuidedReview({ moves, startFen, reviewMoves, ply, setPly, flippe
           <button onClick={atEnd && mode.kind === 'main' ? openReport : next}
             className="relative ml-auto flex h-[52px] flex-1 items-center justify-center gap-1.5 rounded-[14px] text-[18px] font-black text-white transition-transform active:scale-[0.98]"
             style={{ background: `linear-gradient(180deg, #8FC25A, ${GREEN})`, boxShadow: '0 4px 0 #5F8F36' }}>
-            {mode.kind !== 'main' ? <><X size={18} /> Back to game</> : ply === 0 ? (status === 'ready' ? 'Start review' : 'Next') : atEnd ? <span className="text-[clamp(14px,4.4vw,18px)]">Continue to Pro report</span> : 'Next'}
+            {mode.kind !== 'main' ? <><X size={18} /> Back to game</> : ply === 0 ? (status === 'ready' ? 'Start review' : 'Next') : atEnd ? <span className="text-[clamp(14px,4.4vw,18px)]">{canFullAnalysis || !onFreeReport ? 'Continue to Pro report' : 'See your game report'}</span> : 'Next'}
             {/* Free accounts: the same PRO badge as the full-analysis icon above */}
             {!canFullAnalysis && atEnd && mode.kind === 'main' && <span className="absolute -right-1 -top-2 rounded-md px-1.5 py-0.5 text-[10px] font-black shadow" style={{ background: '#E8B447', color: '#1C1C1C' }}>PRO</span>}
           </button>
