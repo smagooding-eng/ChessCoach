@@ -14,7 +14,7 @@ on:
         description: Step to run
         required: true
         type: choice
-        options: [stop-old-server, indexnow-log, ip, diag, logs, caddy, engine, email-from, stripe-secret, golive, stop-live, start-live, bridge, unbridge, db-owner-fix, restart, recent-errors, check, setup, alerts, deploy-preview, deploy-prod, refresh-preview, status]
+        options: [disk, stop-old-server, indexnow-log, ip, diag, logs, caddy, engine, email-from, stripe-secret, golive, stop-live, start-live, bridge, unbridge, db-owner-fix, restart, recent-errors, check, setup, alerts, deploy-preview, deploy-prod, refresh-preview, status]
       server:
         description: Which server (arm = the live one; micro = the old small one, now stopped)
         required: false
@@ -103,6 +103,7 @@ jobs:
             deploy-preview) $SSH "bash /opt/chessscout/ops/deploy.sh preview";;
             deploy-prod) $SSH "bash /opt/chessscout/ops/deploy.sh prod";;
             refresh-preview) $SSH "bash /opt/chessscout/ops/refresh-preview.sh" 2>&1 | tail -5;;
+            disk) $SSH "df -h / | tail -1; echo '== biggest folders'; sudo du -xh --max-depth=3 / 2>/dev/null | sort -rh | head -30; echo '== docker'; docker system df; docker images --format '{{.Repository}}:{{.Tag}} {{.Size}} {{.CreatedSince}}' | head -40; echo '== backups'; for d in /var/backups/chessscout/*; do echo \"\$d: \$(ls -1 \$d 2>/dev/null | wc -l) files, \$(sudo du -sh \$d | cut -f1)\"; done; echo '== journal'; sudo journalctl --disk-usage";;
             status) $SSH "docker ps --format '{{.Names}}  {{.Status}}'; df -h / | tail -1; ls -1t /var/backups/chessscout/hourly 2>/dev/null | head -1";;
           esac
       - name: Clean up
