@@ -33,8 +33,10 @@ run "$IMG"
 if healthy; then
   echo "== $ENV is up on $SHA"
   docker image prune -f >/dev/null
-  # keep the last 3 images of this server for quick rollbacks
-  docker images --format '{{.Repository}}:{{.Tag}} {{.CreatedAt}}' "chessscout" | grep ":$ENV-" | sort -k2 -r | awk 'NR>3{print $1}' | xargs -r docker rmi >/dev/null 2>&1 || true
+  # keep the last 2 images of this server (this one + one to roll back to), and drop build
+  # leftovers older than two days, so deploys don't slowly fill the disk
+  docker images --format '{{.Repository}}:{{.Tag}} {{.CreatedAt}}' "chessscout" | grep ":$ENV-" | sort -k2 -r | awk 'NR>2{print $1}' | xargs -r docker rmi >/dev/null 2>&1 || true
+  docker builder prune -f --filter until=48h >/dev/null 2>&1 || true
 else
   echo "!! $ENV didn't start; last log lines:"; docker logs --tail 40 "$NAME" || true
   docker rm -f "$NAME" >/dev/null 2>&1 || true
